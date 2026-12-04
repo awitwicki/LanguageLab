@@ -16,6 +16,7 @@ import { formatInt, formatProgress, percentOf, wordsLabel } from '../lib/format'
 import { WHOLE_BOOK, chapterLabel, readingProgressLabel, scopeLabel } from '../lib/labels'
 import type { BookStore } from '../reader/bookStore'
 import { useContinueReading, type ContinueReading } from '../reader/useContinueReading'
+import { StreakCard } from '../streak/StreakCard'
 import './HomeScreen.css'
 
 interface Props {
@@ -36,6 +37,8 @@ interface Props {
    * book goes when its file is on another device and only the user can hand it over.
    */
   onOpenLibrary: (hash: string) => void
+  /** The streak card's way into today's exercise. */
+  onStartStreak: () => void
 }
 
 interface StarredBook {
@@ -60,6 +63,7 @@ export function HomeScreen({
   bookStore,
   onOpenBook,
   onOpenLibrary,
+  onStartStreak,
 }: Props) {
   const reading = useContinueReading(bookStore)
 
@@ -211,6 +215,8 @@ export function HomeScreen({
 
   return (
     <section className="welcome">
+      <StreakCard onStart={onStartStreak} />
+
       {(hasSorted || hasTrained) && stats && (
         <section className="learning-stats">
           <h2 className="title">Your learning</h2>

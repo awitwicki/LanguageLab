@@ -20,7 +20,7 @@ Web app for learning new words from books. Users pick a dictionary extracted fro
 | `LanguageLab.Infrastructure/` | EF Core `ApplicationDbContext`, PostgreSQL provider, migrations. |
 | `LanguageLab.Application/` | Services on top of the domain: word selection, training sessions, book import and the fb2/epub parsers behind it (`Books/`), sorting, Leitner progress, translation, the reader's services, the two trainers. |
 | `LanguageLab.Api/` | ASP.NET Core Minimal API + serves the SPA. Runs DB migrations. `Auth/` holds the claims, session validation and OIDC handlers. |
-| `LanguageLab.TgBot/` | The Telegram bot: a long-polling Generic Host console app, no database, no project references. |
+| `LanguageLab.TgBot/` | The Telegram bot: a long-polling Generic Host console app. Opens the app, takes the daily-streak commands and sends its reminders; uses `Application` and the API's database, never migrates it. |
 | `web/` | React + Vite SPA: book import in the browser, dictionary stats, word sorting, Reading mode (`src/reader/`, `src/books/`). |
 | `extract.py` | Python/spaCy pipeline that pulls base-form words from `.fb2` books into dictionaries under `dictionaries/`. |
 | `scripts/build_lexicon.py` | Generates the English lexicon (`english-lexicon.txt`, form → lemmas) from SCOWL + AGID; `scripts/lexicon-overrides.txt` holds the hand-kept fixes. Stdlib-only Python, run with `uv`. |
@@ -107,7 +107,7 @@ Nothing below is loaded for you automatically — open the one that matches the 
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | You need the project map, what a service owns, the endpoint inventory, or the Postgres/config setup. |
 | [docs/auth.md](docs/auth.md) | Touching sign-in, the session cookie, CSRF (`SameOriginGuard`), dev-login, the Mini App and its full-screen insets, or roles. |
-| [docs/vocabulary-and-training.md](docs/vocabulary-and-training.md) | Working on import, publication and moderation, the personal dictionary, the LLM translator, the background translation queue and per-user limits, or Leitner batches. |
+| [docs/vocabulary-and-training.md](docs/vocabulary-and-training.md) | Working on import, publication and moderation, the personal dictionary, the LLM translator, the background translation queue and per-user limits, Leitner batches, or the daily streak and its reminders. |
 | [docs/reader.md](docs/reader.md) | Working in Reading mode: `ReaderBook` and position sync, the word panel, chapter windowing, fb2/epub parsing. |
 | [docs/trainers.md](docs/trainers.md) | Working on the irregular-verbs, pronunciation or grammar trainer. |
 | [docs/grammar-roadmap.md](docs/grammar-roadmap.md) | Planning grammar content or the next grammar phase: the A1–B1 syllabus and the copyright rules. |

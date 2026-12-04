@@ -288,16 +288,23 @@ public class WordSelectionService
         return query;
     }
 
-    private IQueryable<WordPair> LearnableQuery(
-        long userId, string language, long dictionaryId, IReadOnlyList<long>? chapterIds)
-    {
-        var query = _dbContext.Words
-            .Where(w => w.Dictionaries.Any(d => d.Id == dictionaryId))
+    /// <summary>
+    /// Of the given words, those the learner can still start learning: shelved "don't know", not
+    /// known or excluded, no Leitner row yet, and translated into the language.
+    /// </summary>
+    internal IQueryable<WordPair> LearnableAmong(IQueryable<WordPair> words, long userId, string language) =>
+        words
             .TranslatedInto(language)
             .Where(w => _dbContext.UnknownWords.Any(u => u.UserId == userId && u.WordPairId == w.Id))
             .Where(w => !_dbContext.KnownWords.Any(k => k.UserId == userId && k.WordPairId == w.Id))
             .Where(w => !_dbContext.ExcludedWords.Any(e => e.UserId == userId && e.WordPairId == w.Id))
             .Where(w => !_dbContext.WordProgresses.Any(p => p.UserId == userId && p.WordPairId == w.Id));
+
+    private IQueryable<WordPair> LearnableQuery(
+        long userId, string language, long dictionaryId, IReadOnlyList<long>? chapterIds)
+    {
+        var query = LearnableAmong(
+            _dbContext.Words.Where(w => w.Dictionaries.Any(d => d.Id == dictionaryId)), userId, language);
 
         // Chapter scope as in WordSortingService.ScopedQuery: an empty list means "the whole book".
         if (chapterIds is { Count: > 0 })

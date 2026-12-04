@@ -1,3 +1,4 @@
+using LanguageLab.Application.Streaks;
 using LanguageLab.Domain.Grammar;
 using LanguageLab.Domain.Languages;
 using LanguageLab.Infrastructure.Database;
@@ -33,6 +34,13 @@ public enum SetGrammarGoalResult
     Saved,
     InvalidValue,
     NotFound,
+}
+
+public enum SetTimeZoneResult
+{
+    Saved,
+    NotFound,
+    Unknown
 }
 
 /// <summary>
@@ -163,5 +171,25 @@ public class AccountService
         user.GrammarGoal = parsed;
         await _dbContext.SaveChangesAsync();
         return SetGrammarGoalResult.Saved;
+    }
+
+    /// <summary>The browser's zone, which the streak's days are counted in. Only a zone this server knows.</summary>
+    public async Task<SetTimeZoneResult> SetTimeZoneAsync(long userId, string? timeZone)
+    {
+        if (!StreakClock.IsKnownZone(timeZone))
+        {
+            return SetTimeZoneResult.Unknown;
+        }
+
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId);
+
+        if (user == null)
+        {
+            return SetTimeZoneResult.NotFound;
+        }
+
+        user.TimeZone = timeZone;
+        await _dbContext.SaveChangesAsync();
+        return SetTimeZoneResult.Saved;
     }
 }

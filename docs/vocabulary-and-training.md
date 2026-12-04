@@ -214,3 +214,33 @@ deterministic. The web app shows a preview and passes `wordPairIds` explicitly.
 
 Per-scope Leitner progress lives in `LearningProgressService`; the endpoints that expose it are
 listed in [architecture.md](architecture.md#training).
+
+## Daily streak
+
+One vocabulary exercise a day, counted while the learner is subscribed (`/streak_on` in the bot,
+or the home screen's card). A day is a calendar day in `TelegramUser.TimeZone` (UTC until the
+browser has reported one).
+
+```
+Day D (local)                              Day D+1
+├────────────────┬───────────┤├────────────────────┬──────────
+              20:00        00:00                 12:00
+      reminder, if D        warning, if D          D can no longer
+      is still open         is still open          be made up
+```
+
+| Rule | |
+|---|---|
+| What counts | A finished word training of any kind with at least one answer (`TrainingSessionService.FinishAsync`, first finish only), or an irregular-verbs batch round that reached its end (`POST /api/irregular-verbs/rounds/finished`). Grammar, pronunciation and free verb runs do not. |
+| Making up a day | A missed day stays open until 12:00 the next day, if there is a run to save. A finish then closes **that day only**; today needs another one. |
+| Pause | A day with no word to learn and nothing due (in the learner's language) is recorded as paused at the time the reminder would go out: it neither extends nor breaks the run. If the bot was down all evening, the midnight pass records it instead. Verbs do not lift a pause, but a round finished that day still counts. |
+| Messages | 20:00 reminder while today is open; 00:00 warning while yesterday is open. Each once (`ReminderSentFor` / `WarningSentFor`), a failed send included. Banned accounts get none. |
+| Subscribing again | The current run starts from zero; the best run is kept. |
+
+`StreakDay` holds one `Done` or `Paused` row per day; a missed day has none, and the current run is
+computed from the rows (`StreakRun`), never stored.
+
+**The streak's exercise** (`StreakBatchService`, `TrainingMode.Streak`) is 5 new words: the
+learner's personal words first, then words from any visible book, each group most recently marked
+"don't know" first. With no new words it is the global review. A streak session has no dictionary,
+so the home screen's "Repeat" list leaves it out.

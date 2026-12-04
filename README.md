@@ -45,6 +45,7 @@ add one line here **in the same set of changes**. Done items are marked `[x]`.
 - [ ] Book import with the day's import already spent: the endpoint reads the whole upload (up to 16 MB) into memory before `BookFileImportService` asks `ImportQuota` and answers 429 — peek `ImportQuota.RetryAfter` before reading the file (`DictionaryEndpoints` `POST /import`). The reader's Build dictionary button is already disabled from `importRetryAfterSeconds`, but `ImportScreen` does not ask and uploads anyway
 - [ ] Offline reading: the book file and its parsing already live client-side (`web/src/reader/bookStore.ts`, `readerBook.ts`), so a previously opened book could be read with no network — needs a service worker/PWA manifest to load the app shell offline, plus making `useReaderPosition`, `ReaderWordStatusService` lookups and `POST /api/translate/sentence` degrade gracefully (skip or queue) when offline instead of blocking. Word-status highlights and training actions still need the server for Leitner progress, so this covers reading only, not training
 - [ ] Encrypt the Data Protection keys at rest (`Program.cs` `PersistKeysToDbContext` without `ProtectKeysWith*`): anyone who can read the `DataProtectionKeys` table — a backup, a replica — can forge a session cookie for any user; needs a certificate or key vault provisioned in the deployment
+- [ ] Streak: a link from the site to the bot — the home card only says the bot must be started once; the SPA does not know the bot's username (`web/src/streak/StreakCard.tsx`)
 
 ## Development
 
@@ -97,6 +98,8 @@ spelling:
 * `Telegram__BotToken` - the bot token from @BotFather. The bot talks to Telegram with it, and
   the API validates Mini App sign-ins with it (see Accounts → Inside Telegram)
 * `WebApp__Url` - the public `https://` address of the app, which the bot's button opens
+* `ConnectionStrings__DefaultConnection` - the postgres connection string; the API and the bot
+  use the same database. Only the API migrates it, so deploy the two together
 * `Translation__Provider` - optional; the language model that does every translation (words,
   a dictionary's background fill, reader sentences): `Gemini` (the default) or
   `OpenAiCompatible`. Any other value stops the API at startup.
@@ -161,17 +164,20 @@ ASP.NET Core convention (`__` instead of `:`): `ConnectionStrings__DefaultConnec
 
 ### LanguageLab.TgBot
 
-A `/start`-only bot: it answers every private message with the bot's name, a line on what the
-app does and an **Open LanguageLab** button that opens the app inside Telegram, and it sets the
-chat's menu button to the same page. It long-polls, keeps no state and never touches the
-database — the app itself signs the user in (see Accounts → Inside Telegram). Configuration:
+The bot answers a private message with its name, a line on what the app does and an
+**Open LanguageLab** button that opens the app inside Telegram, and sets the chat's menu button to
+the same page. `/streak_on`, `/streak_off` and `/streak` manage the daily streak, whose reminders
+it sends at 20:00 and 00:00 in each learner's time zone (see
+[docs/vocabulary-and-training.md](docs/vocabulary-and-training.md#daily-streak)). It long-polls and
+works on the API's database; it never migrates it. Configuration:
 
 * `Telegram:BotToken` - the bot token from @BotFather; required
 * `WebApp:Url` - the public address the button opens; required, and must be `https://`, since
   Telegram does not open a Mini App over plain http
+* `ConnectionStrings:DefaultConnection` - the API's postgres database; required
 
-Locally either export them (`Telegram__BotToken=… WebApp__Url=… dotnet run --project
-LanguageLab.TgBot`) or put them in `LanguageLab.TgBot/appsettings.Development.json` (gitignored)
+Locally either export them (`Telegram__BotToken=… WebApp__Url=… ConnectionStrings__DefaultConnection=…
+dotnet run --project LanguageLab.TgBot`) or put them in `LanguageLab.TgBot/appsettings.Development.json` (gitignored)
 and run with `DOTNET_ENVIRONMENT=Development`. A local bot has to point at an `https://` app —
 the deployed one, or a tunnel — so the usual local loop is the API plus Vite, without the bot.
 
@@ -355,7 +361,7 @@ dotnet run --project LanguageLab.Api
 
 Comes up at `http://localhost:5080`.
 
-**Bot** (optional, separate terminal) — see Development → LanguageLab.TgBot for its two
+**Bot** (optional, separate terminal) — see Development → LanguageLab.TgBot for its
 settings; it needs an `https://` app URL to point at.
 
 **Web app** (separate terminal; Vite with a proxy to the API, needed for frontend development):

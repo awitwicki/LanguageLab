@@ -2,6 +2,7 @@ using LanguageLab.Domain.Entities;
 using LanguageLab.Domain.Training;
 using LanguageLab.Infrastructure.Database;
 using LanguageLab.Application.Services;
+using LanguageLab.Application.Streaks;
 using Microsoft.EntityFrameworkCore;
 
 namespace LanguageLab.Tests;
@@ -47,8 +48,152 @@ public class TrainingSessionServiceTests
         return db;
     }
 
-    private static TrainingSessionService Service(ApplicationDbContext db) =>
-        new(db, new WordSelectionService(db));
+    private static TrainingSessionService Service(ApplicationDbContext db)
+    {
+        var selection = new WordSelectionService(db);
+
+        return new(db, selection, new StreakBatchService(db, selection), new StreakService(db));
+    }
+
+    private static async Task SubscribeAsync(ApplicationDbContext db) =>
+        await new StreakService(db).SubscribeAsync(UserId, Now);
+
+    private static async Task MakeEverythingDueAsync(ApplicationDbContext db)
+    {
+        for (long id = 1; id <= 12; id++)
+        {
+            db.WordProgresses.Add(new WordProgress { UserId = UserId, WordPairId = id, Box = 1, DueAt = Now.AddDays(-1) });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task StartStreak_builds_a_streak_session_with_no_dictionary()
+    {
+        await using var db = await ArrangeAsync();
+
+        var training = await Service(db).StartStreakAsync(UserId, TestWords.Uk, Now);
+
+        Assert.NotNull(training);
+        Assert.Equal(TrainingMode.Streak, training.Mode);
+        Assert.Null(training.DictionaryId);
+        var questions = await db.TrainingQuestions.Where(q => q.TrainingId == training.Id).ToListAsync();
+        Assert.Equal(WordSelectionService.NewBatchSize * TrainingSessionService.NewBatchRepeats, questions.Count);
+        Assert.All(questions, q => Assert.Equal(QuestionDirection.EnToNative, q.Direction));
+    }
+
+    [Fact]
+    public async Task StartStreak_falls_back_to_a_review_when_only_due_words_exist()
+    {
+        await using var db = await ArrangeAsync();
+        await MakeEverythingDueAsync(db);
+
+        var training = await Service(db).StartStreakAsync(UserId, TestWords.Uk, Now);
+
+        Assert.Equal(TrainingMode.Review, training?.Mode);
+    }
+
+    [Fact]
+    public async Task StartStreak_returns_null_with_nothing_to_learn()
+    {
+        await using var db = await ArrangeAsync();
+        db.UnknownWords.RemoveRange(db.UnknownWords);
+        await db.SaveChangesAsync();
+
+        Assert.Null(await Service(db).StartStreakAsync(UserId, TestWords.Uk, Now));
+    }
+
+    [Fact]
+    public async Task Retry_of_a_streak_session_stays_a_streak_session()
+    {
+        await using var db = await ArrangeAsync();
+        var service = Service(db);
+        var training = (await service.StartStreakAsync(UserId, TestWords.Uk, Now))!;
+        var failed = (await service.GetNextQuestionAsync(training.Id))!.WordPairId;
+        await AnswerEverythingAsync(service, training.Id, failed);
+
+        var retry = await service.StartRetryAsync(UserId, training.Id, Now);
+
+        Assert.Equal(TrainingMode.Streak, retry?.Mode);
+        Assert.Null(retry!.DictionaryId);
+    }
+
+    [Fact]
+    public async Task Finish_credits_the_streak_once()
+    {
+        await using var db = await ArrangeAsync();
+        await SubscribeAsync(db);
+        var service = Service(db);
+        var training = (await service.StartStreakAsync(UserId, TestWords.Uk, Now))!;
+        await AnswerEverythingAsync(service, training.Id);
+
+        await service.FinishAsync(training.Id, Now);
+
+        Assert.Equal(DateOnly.FromDateTime(Now), (await db.StreakDays.SingleAsync()).Day);
+    }
+
+    [Fact]
+    public async Task Finish_again_the_next_day_credits_nothing()
+    {
+        await using var db = await ArrangeAsync();
+        await SubscribeAsync(db);
+        var service = Service(db);
+        var training = (await service.StartStreakAsync(UserId, TestWords.Uk, Now))!;
+        await AnswerEverythingAsync(service, training.Id);
+        await service.FinishAsync(training.Id, Now);
+
+        await service.FinishAsync(training.Id, Now.AddDays(1));
+
+        Assert.Equal(DateOnly.FromDateTime(Now), (await db.StreakDays.SingleAsync()).Day);
+    }
+
+    [Fact]
+    public async Task Finish_with_no_answered_question_credits_nothing()
+    {
+        await using var db = await ArrangeAsync();
+        await SubscribeAsync(db);
+        var service = Service(db);
+        var training = (await service.StartStreakAsync(UserId, TestWords.Uk, Now))!;
+
+        while (await service.GetNextQuestionAsync(training.Id) is { } question)
+        {
+            await service.MarkKnownAsync(question.Id, Now);
+        }
+
+        await service.FinishAsync(training.Id, Now);
+
+        Assert.Empty(db.StreakDays);
+    }
+
+    [Fact]
+    public async Task Finish_of_a_book_batch_credits()
+    {
+        await using var db = await ArrangeAsync();
+        await SubscribeAsync(db);
+        var service = Service(db);
+        var training = (await service.StartNewBatchAsync(UserId, TestWords.Uk, DictionaryId, Now))!;
+        await AnswerEverythingAsync(service, training.Id);
+
+        await service.FinishAsync(training.Id, Now);
+
+        Assert.Single(db.StreakDays);
+    }
+
+    [Fact]
+    public async Task Finish_of_a_review_credits()
+    {
+        await using var db = await ArrangeAsync();
+        await SubscribeAsync(db);
+        await MakeEverythingDueAsync(db);
+        var service = Service(db);
+        var training = (await service.StartReviewAsync(UserId, TestWords.Uk, Now))!;
+        await AnswerEverythingAsync(service, training.Id);
+
+        await service.FinishAsync(training.Id, Now);
+
+        Assert.Single(db.StreakDays);
+    }
 
     private static async Task AnswerEverythingAsync(
         TrainingSessionService service, long trainingId, params long[] wordIdsToFail)
@@ -833,7 +978,7 @@ public class TrainingSessionServiceTests
             .Select(c => c.WordPairId)
             .OrderBy(id => id);
 
-        var training = await new TrainingSessionService(db, selection).StartNewBatchAsync(UserId, TestWords.Uk, DictionaryId, Now);
+        var training = await Service(db).StartNewBatchAsync(UserId, TestWords.Uk, DictionaryId, Now);
 
         var actual = await db.TrainingQuestions
             .Where(q => q.TrainingId == training!.Id)

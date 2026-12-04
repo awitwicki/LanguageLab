@@ -44,12 +44,16 @@ export interface SessionSaving {
  *
  * `wordCount` is the account's last choice (null before it has ever made one); `onWordCountSaved`
  * fires once a fresh choice, made by pressing Start, has reached the account.
+ *
+ * `autoStart` skips the start screen once, drilling the account's last word count straight away —
+ * how the daily streak opens an exercise.
  */
 export function useVerbSession(
   query: DrillQuery,
   saving?: SessionSaving,
   wordCount?: number | null,
   onWordCountSaved?: () => void,
+  autoStart = false,
 ) {
   const [phase, setPhase] = useState<Phase>('loading')
   const [error, setError] = useState<string | null>(null)
@@ -83,6 +87,7 @@ export function useVerbSession(
   // The drill state the revealed card will move to, held while the answer is on screen.
   const pending = useRef<DrillState | null>(null)
   const refilling = useRef(false)
+  const startsItself = useRef(autoStart)
 
   const startedAt = useCallback(() => {
     shownAt.current = Date.now()
@@ -105,6 +110,16 @@ export function useVerbSession(
     [query],
   )
 
+  const beginDrill = useCallback(
+    (chosenWords: SessionVerb[]) => {
+      setPlayed(null)
+      setDrill(createDrill(chosenWords))
+      setPhase(chosenWords.length === 0 ? 'done' : 'drill')
+      startedAt()
+    },
+    [startedAt],
+  )
+
   const open = useCallback(
     (session: VerbSession | null) => {
       if (session === null) {
@@ -124,13 +139,22 @@ export function useVerbSession(
         return
       }
 
+      const count = resolveWordCount(wordCount, session.verbs.length)
       setOffer(session.verbs)
-      setWords(resolveWordCount(wordCount, session.verbs.length))
+      setWords(count)
+
+      if (startsItself.current) {
+        startsItself.current = false
+        beginDrill(session.verbs.slice(0, count))
+
+        return
+      }
+
       setPlayed(null)
       setDrill(null)
       setPhase('start')
     },
-    [startedAt, wordCount],
+    [beginDrill, startedAt, wordCount],
   )
 
   // One last push on the way out: a closing tab gets a single shot, which is why the endpoint
@@ -156,16 +180,6 @@ export function useVerbSession(
   useEffect(() => {
     answeredCard.current = null
   }, [card])
-
-  const beginDrill = useCallback(
-    (chosenWords: SessionVerb[]) => {
-      setPlayed(null)
-      setDrill(createDrill(chosenWords))
-      setPhase(chosenWords.length === 0 ? 'done' : 'drill')
-      startedAt()
-    },
-    [startedAt],
-  )
 
   const start = useCallback(() => {
     beginDrill(offer.slice(0, words))
@@ -230,6 +244,9 @@ export function useVerbSession(
 
       if (isDone(next)) {
         finish()
+        // The server keeps no verb session: this is how a finished round reaches the daily
+        // streak. Only here, on the answer that ended it — a restored round already said so.
+        void api.reportVerbRoundFinished().catch(() => {})
       }
     }
   }, [drill, finish, played, refill, startedAt])

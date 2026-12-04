@@ -7,6 +7,7 @@ import { AppShell } from './layout/AppShell'
 import { modeOf, type AppMode } from './layout/mode'
 import { Sidebar } from './layout/Sidebar'
 import { ALL_DICTIONARIES } from './lib/labels'
+import { takeLaunchTarget } from './lib/launch'
 import { HomeScreen } from './screens/HomeScreen'
 import { ImportScreen } from './screens/ImportScreen'
 import { DictionaryScreen } from './screens/DictionaryScreen'
@@ -23,6 +24,7 @@ import { VerbDrillScreen } from './verbs/VerbDrillScreen'
 import { GrammarScreen } from './grammar/GrammarScreen'
 import { GrammarTopicScreen } from './grammar/GrammarTopicScreen'
 import type { SavedSession } from './verbs/savedSession'
+import { StreakStartScreen } from './streak/StreakStartScreen'
 import { PronunciationFamiliesScreen } from './pronunciation/PronunciationFamiliesScreen'
 import { PronunciationFamilyScreen } from './pronunciation/PronunciationFamilyScreen'
 import { IpaAlphabetScreen } from './pronunciation/IpaAlphabetScreen'
@@ -48,7 +50,9 @@ type Route =
     }
   | { name: 'verbs' }
   | { name: 'verbs-stage'; group: number }
-  | { name: 'verbs-drill'; query: DrillQuery; title: string; resume?: SavedSession }
+  | { name: 'verbs-drill'; query: DrillQuery; title: string; resume?: SavedSession; autoStart?: boolean }
+  /** The daily streak's way in: pick an exercise and go. */
+  | { name: 'streak' }
   | { name: 'grammar' }
   | { name: 'grammar-topic'; key: string }
   | { name: 'pronunciation' }
@@ -63,6 +67,7 @@ type Route =
   | { name: 'language'; back: Route }
 
 const REVIEW_TITLE = 'Review'
+const STREAK_TITLE = 'Daily streak'
 const ALL_WORDS = 'All words'
 
 const MODE_LANDING: Record<AppMode, Route> = {
@@ -73,11 +78,15 @@ const MODE_LANDING: Record<AppMode, Route> = {
   grammar: { name: 'grammar' },
 }
 
+// Read once, at module load: the bot's button opens /?start=streak, and the target has to
+// survive the sign-in and the language picker without firing again on a reload.
+const launchTarget = takeLaunchTarget()
+
 export default function App() {
   const { state, loginFailed, insideTelegram, signInWithTelegram, signOut, deleteAccount, dismissBanned, refreshUser } =
     useAuth()
 
-  const [route, setRoute] = useState<Route>({ name: 'home' })
+  const [route, setRoute] = useState<Route>(launchTarget === 'streak' ? { name: 'streak' } : { name: 'home' })
   const [dictionaries, setDictionaries] = useState<DictionaryListItem[] | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   // The language catalog, for the account menu's "Language  Polski ›" row.
@@ -238,6 +247,7 @@ export default function App() {
           <HomeScreen
             hasDictionaries={(dictionaries?.filter((d) => !d.isPersonal).length ?? 0) > 0}
             onImport={() => setRoute({ name: 'import' })}
+            onStartStreak={() => setRoute({ name: 'streak' })}
             onReview={(started) =>
               setRoute({
                 name: 'training',
@@ -340,6 +350,23 @@ export default function App() {
           />
         )}
 
+        {route.name === 'streak' && (
+          <StreakStartScreen
+            onStartWords={(started) =>
+              setRoute({
+                name: 'training',
+                dictionaryId: null,
+                scopeTitle: STREAK_TITLE,
+                chapterIds: null,
+                batchSize: null,
+                started,
+              })
+            }
+            onStartVerbs={(query, title) => setRoute({ name: 'verbs-drill', query, title, autoStart: true })}
+            onBack={() => setRoute({ name: 'home' })}
+          />
+        )}
+
         {route.name === 'admin' && <AdminScreen meId={state.user.id} />}
 
         {route.name === 'language' && (
@@ -377,6 +404,7 @@ export default function App() {
             title={route.title}
             userId={state.user.id}
             resume={route.resume}
+            autoStart={route.autoStart}
             wordCount={state.user.verbsWordCount}
             onWordCountSaved={() => void refreshUser()}
             onStartDrill={(query, title) => setRoute({ name: 'verbs-drill', query, title })}

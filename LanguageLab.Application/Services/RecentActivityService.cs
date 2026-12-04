@@ -84,7 +84,8 @@ public class RecentActivityService
     private async Task<IReadOnlyList<RecentExercise>> GetExercisesAsync(long userId, UserRole role)
     {
         var finished = await _dbContext.Trainings
-            .Where(t => t.UserId == userId && t.FinishedAt != null)
+            // A streak batch is drawn across books: there is no scope a "Repeat" could reopen.
+            .Where(t => t.UserId == userId && t.FinishedAt != null && t.Mode != TrainingMode.Streak)
             .OrderByDescending(t => t.FinishedAt)
             .ThenByDescending(t => t.Id)
             .Take(ScanLimit)

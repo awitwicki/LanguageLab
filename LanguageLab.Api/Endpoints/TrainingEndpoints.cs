@@ -217,7 +217,7 @@ public static class TrainingEndpoints
         });
     }
 
-    private static async Task<TrainingStarted> StartedAsync(
+    internal static async Task<TrainingStarted> StartedAsync(
         TrainingSessionService sessions, ApplicationDbContext db, Training training)
     {
         var words = await sessions.GetBatchWordsAsync(training.Id);

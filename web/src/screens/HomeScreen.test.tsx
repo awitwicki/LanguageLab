@@ -80,6 +80,11 @@ function respond(
   vi.stubGlobal(
     'fetch',
     vi.fn((path: string, init?: RequestInit) => {
+      // The streak card has its own tests; here the request fails and the card stays out.
+      if (path === '/api/streak') {
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response)
+      }
+
       const reply =
         path === '/api/training/review' && init?.method === 'POST' ? review
         : path === '/api/chapters/starred' ? starred
@@ -111,6 +116,7 @@ function home(overrides: Partial<Parameters<typeof HomeScreen>[0]> = {}) {
       bookStore={null}
       onOpenBook={() => {}}
       onOpenLibrary={() => {}}
+      onStartStreak={() => {}}
       {...overrides}
     />
   )
@@ -204,7 +210,8 @@ describe('HomeScreen', () => {
     const { container } = await render(home())
     await flush()
 
-    expect(fetch).toHaveBeenCalledTimes(3)
+    // Stats, starred chapters, recent work and the streak card.
+    expect(fetch).toHaveBeenCalledTimes(4)
     expect(fetch).toHaveBeenCalledWith('/api/chapters/starred', expect.anything())
     expect(container.querySelector('.stat-tile')).toBeNull()
     expect(container.querySelector('.boxes')).toBeNull()
@@ -217,7 +224,8 @@ describe('HomeScreen', () => {
     const { container } = await render(home())
     await flush()
 
-    expect(fetch).toHaveBeenCalledTimes(3)
+    // Stats, starred chapters, recent work and the streak card.
+    expect(fetch).toHaveBeenCalledTimes(4)
     expect(fetch).toHaveBeenCalledWith('/api/chapters/starred', expect.anything())
     expect(fetch).toHaveBeenCalledWith('/api/home/recent', expect.anything())
     expect(container.querySelector('.stat-tile')).toBeNull()

@@ -193,6 +193,42 @@ public class AccountServiceTests
     }
 
     [Fact]
+    public async Task SetTimeZone_saves_a_known_zone()
+    {
+        await using var db = NewContext();
+        db.Users.Add(new TelegramUser { Id = 1, TelegramUserId = 11 });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(SetTimeZoneResult.Saved, await NewService(db).SetTimeZoneAsync(1, "Europe/Warsaw"));
+        Assert.Equal("Europe/Warsaw", (await db.Users.SingleAsync()).TimeZone);
+    }
+
+    // A dotted or oversized id is refused before it reaches the zone database on disk or the column.
+    [Theory]
+    [InlineData("Mars/Olympus")]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("Europe/../Europe/Warsaw")]
+    [InlineData("Europe/./././././././././././././././././././././././././././././././Warsaw")]
+    public async Task SetTimeZone_refuses_an_unknown_zone_and_keeps_the_old_one(string? zone)
+    {
+        await using var db = NewContext();
+        db.Users.Add(new TelegramUser { Id = 1, TelegramUserId = 11, TimeZone = "Europe/Warsaw" });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(SetTimeZoneResult.Unknown, await NewService(db).SetTimeZoneAsync(1, zone));
+        Assert.Equal("Europe/Warsaw", (await db.Users.SingleAsync()).TimeZone);
+    }
+
+    [Fact]
+    public async Task SetTimeZone_of_a_missing_user_is_not_found()
+    {
+        await using var db = NewContext();
+
+        Assert.Equal(SetTimeZoneResult.NotFound, await NewService(db).SetTimeZoneAsync(99, "Europe/Warsaw"));
+    }
+
+    [Fact]
     public async Task Setting_the_verbs_word_count_of_a_missing_user_is_not_found()
     {
         await using var db = NewContext();

@@ -14,6 +14,8 @@ const user = {
   suggestedLanguage: null,
   verbsWordCount: null,
   grammarGoal: 'A1',
+  // Already the browser's zone, so signing in sends nothing — the sync has its own test below.
+  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 }
 
 function respond(routes: Record<string, { status: number; body?: unknown }>) {
@@ -358,6 +360,20 @@ describe('useAuth', () => {
 
     expect(container.textContent).toBe('signed-in')
     expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual(['/api/auth/me'])
+  })
+
+  it('tells the server the browser zone after sign-in', async () => {
+    const { useAuth } = await import('./useAuth')
+    respond({ '/api/auth/me': { status: 200, body: { ...user, timeZone: null } } })
+
+    function Probe() {
+      return <span>{useAuth().state.status}</span>
+    }
+
+    await render(<Probe />)
+    await flush()
+
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toContain('/api/auth/me/time-zone')
   })
 
   it('does not post launch parameters outside Telegram', async () => {

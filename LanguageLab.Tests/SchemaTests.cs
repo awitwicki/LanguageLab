@@ -462,6 +462,34 @@ public class SchemaTests
         Assert.Equal(DeleteBehavior.Cascade, fk.DeleteBehavior);
     }
 
+    /// <summary>One streak subscription per account, and one record per account and calendar day.</summary>
+    [Theory]
+    [InlineData(typeof(StreakSubscription), new[] { "UserId" })]
+    [InlineData(typeof(StreakDay), new[] { "UserId", "Day" })]
+    public void Streak_rows_are_unique(Type entity, string[] columns)
+    {
+        using var db = NewContext();
+
+        var index = db.Model.FindEntityType(entity)!.GetIndexes()
+            .Single(i => i.Properties.Select(p => p.Name).SequenceEqual(columns));
+
+        Assert.True(index.IsUnique);
+    }
+
+    /// <summary>A deleted account takes its streak with it.</summary>
+    [Theory]
+    [InlineData(typeof(StreakSubscription))]
+    [InlineData(typeof(StreakDay))]
+    public void Streak_rows_go_with_their_account(Type entity)
+    {
+        using var db = NewContext();
+
+        var fk = db.Model.FindEntityType(entity)!.GetForeignKeys()
+            .Single(f => f.PrincipalEntityType.ClrType == typeof(TelegramUser));
+
+        Assert.Equal(DeleteBehavior.Cascade, fk.DeleteBehavior);
+    }
+
     /// <summary>
     /// The migrations and their snapshot describe the model exactly — the same check
     /// MigrateAsync makes at startup, where a mismatch would stop the app. Needs no database:
