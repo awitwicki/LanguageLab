@@ -5,7 +5,13 @@ import { click, flush, render } from '../test/render'
 import { readSavedSession } from './savedSession'
 import { VerbDrillScreen } from './VerbDrillScreen'
 
-const apiMock = vi.hoisted(() => ({ getVerbSession: vi.fn(), postVerbAnswers: vi.fn(), setVerbsWordCount: vi.fn() }))
+const apiMock = vi.hoisted(() => ({
+  getVerbSession: vi.fn(),
+  postVerbAnswers: vi.fn(),
+  setVerbsWordCount: vi.fn(),
+  // A finished round reports itself to the daily streak.
+  reportVerbRoundFinished: vi.fn(() => Promise.resolve(null)),
+}))
 vi.mock('../api/client', () => ({ api: apiMock }))
 
 function verb(v1: string, overrides: Partial<SessionVerb> = {}): SessionVerb {

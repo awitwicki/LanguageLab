@@ -29,6 +29,8 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<SortingVisit> SortingVisits { get; set; }
     public DbSet<ReaderBook> ReaderBooks { get; set; }
     public DbSet<TranslationJob> TranslationJobs { get; set; }
+    public DbSet<StreakSubscription> StreakSubscriptions { get; set; }
+    public DbSet<StreakDay> StreakDays { get; set; }
 
     /// <summary>
     /// The keys the session cookie is encrypted with. Kept in the database, not in the
@@ -280,5 +282,29 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Entity<TranslationJob>().Property(j => j.Language).HasMaxLength(LearnerLanguages.CodeMaxLength);
+
+        builder.Entity<TelegramUser>().Property(u => u.TimeZone).HasMaxLength(64); // StreakClock.MaxTimeZoneIdLength
+
+        // The daily streak: one subscription per account and one record per account and day,
+        // both gone with the account.
+        builder.Entity<StreakSubscription>()
+            .HasIndex(s => s.UserId)
+            .IsUnique();
+
+        builder.Entity<StreakSubscription>()
+            .HasOne(s => s.User)
+            .WithMany()
+            .HasForeignKey(s => s.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<StreakDay>()
+            .HasIndex(d => new { d.UserId, d.Day })
+            .IsUnique();
+
+        builder.Entity<StreakDay>()
+            .HasOne(d => d.User)
+            .WithMany()
+            .HasForeignKey(d => d.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -72,6 +72,10 @@ The services on top of the domain:
   (`TranslationJobProcessor`). `AddTranslationQueue()` registers all of it; see
   [vocabulary-and-training.md](vocabulary-and-training.md#background-translation-queue).
 - **The irregular-verbs trainer** — `VerbKnowledgeService`, `VerbSessionService`.
+- **The daily streak** — `Streaks/`, used by both the API and the bot: `StreakClock` and
+  `StreakRun` (pure calendar and run arithmetic), `StreakService` (subscribe, credit, view),
+  `StreakBatchService` (the exercise's words) and `StreakReminderPlanner` (who is owed a message).
+  See [vocabulary-and-training.md](vocabulary-and-training.md#daily-streak).
 - **The reader** — `ReaderBookService`, `ReaderWordStatusService`, `ReaderWordService`. What each
   one owns is in [reader.md](reader.md).
 
@@ -96,12 +100,17 @@ admin write under the `LanguageLab.Audit` category.
 
 ### `LanguageLab.TgBot/`
 
-The Telegram bot: a Generic Host console app on `Telegram.Bot` (long polling), with no database
-and no project references. `/start`, and in fact any private message, answers with the bot name, a
-description and an **Open LanguageLab** `web_app` button; the chat menu button is set to the same
-URL at startup. Configured by `Telegram:BotToken` and `WebApp:Url` (`BotOptions`); the copy and
-keyboard live in `StartMessage`, the polling in `BotService`. It has its own Dockerfile and compose
-service.
+The Telegram bot: a Generic Host console app on `Telegram.Bot` (long polling). It references
+`LanguageLab.Application` and `LanguageLab.Infrastructure` and works on the API's database, which
+only the API migrates — deploy the two together. `/streak_on`, `/streak_off` and `/streak`
+(`StreakCommands`) manage the [daily streak](vocabulary-and-training.md#daily-streak); any other
+private message answers with the bot name, a description and an **Open LanguageLab** `web_app`
+button, and the chat menu button is set to the same URL at startup. `ReminderWorker` ticks once a
+minute and sends what `StreakReminderPlanner` says is owed (`TelegramStreakSender`), each message
+with a **Start exercise** `web_app` button opening `?start=streak`. Configured by
+`Telegram:BotToken`, `WebApp:Url` and `ConnectionStrings:DefaultConnection` (`BotOptions`); the
+copy lives in `StartMessage` and `StreakMessages`, the polling in `BotService`. It has its own
+Dockerfile and compose service.
 
 ### `web/`
 
@@ -199,6 +208,16 @@ in the background, prefetching the next question behind it (`TrainingScreen.tsx`
 chapter order) and `PUT|DELETE /{id}/star` (204; 404 for a chapter of an invisible book, or when
 there is nothing to unstar).
 
+### Streak
+
+`/api/streak`:
+
+- `GET /` — `subscribed`, `currentRun`, `bestRun`, `yesterdayOpenUntilUtc`, the last 14 `days`
+  (`none | done | paused | missed | open`), `wordsAvailable`, `verbsAvailable`.
+- `PUT /subscription` — `{ subscribed }`, 204.
+- `POST /session` — starts the streak's word batch, or the global review when there are no new
+  words; 204 with nothing to ask.
+
 ### Home
 
 `GET /api/home/recent` — the two lists the home screen offers to pick up again, newest first: the
@@ -215,7 +234,8 @@ whose file this device actually holds. See [reader.md](reader.md).
 ### Auth and admin
 
 `/api/auth/*` — `telegram/start`, the handler-owned `telegram/callback`, `telegram/webapp`, `me`,
-`PUT /me/language`, `logout`. `/api/admin/users*` — list, ban, unban, role, delete. See
+`PUT /me/language`, `PUT /me/time-zone` (the browser's IANA zone, which the streak counts days in;
+400 `unknown_time_zone`), `logout`. `/api/admin/users*` — list, ban, unban, role, delete. See
 [auth.md](auth.md#learner-language) for the language pick.
 
 ### Languages

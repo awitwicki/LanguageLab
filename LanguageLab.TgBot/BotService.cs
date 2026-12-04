@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Telegram.Bot;
@@ -8,22 +9,28 @@ using Telegram.Bot.Types.Enums;
 namespace LanguageLab.TgBot;
 
 /// <summary>
-/// Long-polls Telegram and answers every private message with the start message. There is
-/// nothing else to handle: the app itself lives in the web view the button opens.
+/// Long-polls Telegram. A streak command is answered by <see cref="StreakCommands"/>; every other
+/// private message gets the start message — the app itself lives in the web view the button opens.
 /// </summary>
 public sealed class BotService : BackgroundService
 {
     private readonly ITelegramBotClient _bot;
     private readonly BotOptions _options;
+    private readonly IServiceScopeFactory _scopes;
+    private readonly TimeProvider _time;
     private readonly ILogger<BotService> _logger;
 
     // Filled in from GetMe at startup, so renaming the bot in @BotFather renames the greeting.
     private string _botName = "LanguageLab";
 
-    public BotService(ITelegramBotClient bot, BotOptions options, ILogger<BotService> logger)
+    public BotService(
+        ITelegramBotClient bot, BotOptions options, IServiceScopeFactory scopes, TimeProvider time,
+        ILogger<BotService> logger)
     {
         _bot = bot;
         _options = options;
+        _scopes = scopes;
+        _time = time;
         _logger = logger;
     }
 
@@ -35,7 +42,12 @@ public sealed class BotService : BackgroundService
         _logger.LogInformation("Running as @{Username}", me.Username);
 
         await _bot.SetMyCommands(
-            [new BotCommand { Command = "start", Description = StartMessage.ButtonText }],
+            [
+                new BotCommand { Command = "start", Description = StartMessage.ButtonText },
+                new BotCommand { Command = "streak_on", Description = "Turn the daily streak on" },
+                new BotCommand { Command = "streak_off", Description = "Turn the daily streak off" },
+                new BotCommand { Command = "streak", Description = "Show my streak" },
+            ],
             cancellationToken: stoppingToken);
 
         // The chat's menu button opens the app too, so the user never has to scroll back to
@@ -65,10 +77,28 @@ public sealed class BotService : BackgroundService
 
         try
         {
+            await using var scope = _scopes.CreateAsyncScope();
+
+            var reply = await scope.ServiceProvider.GetRequiredService<StreakCommands>()
+                .HandleAsync(message.Chat.Id, message.Text, _time.GetUtcNow().UtcDateTime);
+
+            if (reply == null)
+            {
+                await bot.SendMessage(
+                    message.Chat.Id,
+                    StartMessage.Text(_botName),
+                    replyMarkup: StartMessage.Keyboard(_options.WebAppUrl),
+                    cancellationToken: cancellationToken);
+                return;
+            }
+
+            // No exercise button under "turned off" or under a reply to someone with no account.
+            var offersExercise = reply is not (StreakMessages.TurnedOff or StreakMessages.NoAccount);
+
             await bot.SendMessage(
                 message.Chat.Id,
-                StartMessage.Text(_botName),
-                replyMarkup: StartMessage.Keyboard(_options.WebAppUrl),
+                reply,
+                replyMarkup: offersExercise ? StreakMessages.Keyboard(_options.WebAppUrl) : null,
                 cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

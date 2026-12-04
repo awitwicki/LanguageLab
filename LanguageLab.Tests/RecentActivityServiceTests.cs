@@ -203,6 +203,17 @@ public class RecentActivityServiceTests
 
     /// <summary>An unfinished session is not history yet — resuming one is its own feature.</summary>
     [Fact]
+    public async Task A_finished_streak_session_is_not_offered_for_repeat()
+    {
+        await using var db = await ArrangeAsync();
+        await FinishedAsync(db, Owner, dictionaryId: null, chapterId: null, TrainingMode.Streak, Now.AddHours(-1));
+
+        var recent = await Service(db).GetAsync(Owner, UserRole.User);
+
+        Assert.Empty(recent.Exercises);
+    }
+
+    [Fact]
     public async Task An_unfinished_session_is_not_listed()
     {
         await using var db = await ArrangeAsync();

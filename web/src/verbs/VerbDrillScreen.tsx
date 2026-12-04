@@ -15,6 +15,8 @@ interface Props {
   resume?: SavedSession | null
   /// The account's last word-count choice; null before it has ever made one.
   wordCount: number | null
+  /// Drill that many words at once, without the start screen — the daily streak's way in.
+  autoStart?: boolean
   /// A fresh choice, made by pressing Start, has reached the account.
   onWordCountSaved: () => void
   onBack: () => void
@@ -30,11 +32,12 @@ export function VerbDrillScreen({
   userId,
   resume,
   wordCount,
+  autoStart,
   onWordCountSaved,
   onBack: leave,
   onStartDrill,
 }: Props) {
-  const session = useVerbSession(query, { userId, title, resume }, wordCount, onWordCountSaved)
+  const session = useVerbSession(query, { userId, title, resume }, wordCount, onWordCountSaved, autoStart)
   // Leaving on purpose forgets the round; only a reload or a closed tab keeps it.
   const onBack = () => {
     session.discard()

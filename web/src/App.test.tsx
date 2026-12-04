@@ -11,6 +11,7 @@ const baseUser = {
   suggestedLanguage: null as string | null,
   verbsWordCount: null as number | null,
   grammarGoal: 'A1',
+  timeZone: null,
 }
 
 const languages = [
@@ -63,6 +64,35 @@ describe('App', () => {
 
     expect(dictionaryCalls()).toHaveLength(0)
     expect(container.querySelector('.language-picker-first-run')).not.toBeNull()
+  })
+
+  // The bot's button opens /?start=streak, which may meet the language picker first.
+  it('lands on the streak screen from ?start=streak once the language is picked', async () => {
+    window.history.replaceState({}, '', '/?start=streak')
+    let language: string | null = null
+    respond({
+      '/api/auth/me': () => ({ status: 200, body: { ...baseUser, language } }),
+      '/api/languages': { status: 200, body: languages },
+      '/api/auth/me/language': { status: 204 },
+      '/api/dictionaries': { status: 200, body: [] },
+      '/api/streak': {
+        status: 200,
+        body: { subscribed: true, days: [], wordsAvailable: false, verbsAvailable: false },
+      },
+    })
+
+    const App = (await import('./App')).default
+    const { container } = await render(<App />)
+    await flush()
+    expect(window.location.search).toBe('')
+
+    language = 'uk'
+    await click(container.querySelector('[data-code="uk"]')!)
+    await click(container.querySelector('.btn-primary')!)
+    await flush()
+    await flush()
+
+    expect(container.textContent).toContain('Your streak is paused')
   })
 
   it('reloads the dictionary list once the user picks a language', async () => {

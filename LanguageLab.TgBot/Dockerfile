@@ -7,10 +7,16 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Directory.Build.props", "./"]
 COPY ["LanguageLab.TgBot/LanguageLab.TgBot.csproj", "LanguageLab.TgBot/"]
+COPY ["LanguageLab.Application/LanguageLab.Application.csproj", "LanguageLab.Application/"]
+COPY ["LanguageLab.Infrastructure/LanguageLab.Infrastructure.csproj", "LanguageLab.Infrastructure/"]
+COPY ["LanguageLab.Domain/LanguageLab.Domain.csproj", "LanguageLab.Domain/"]
 RUN dotnet restore "LanguageLab.TgBot/LanguageLab.TgBot.csproj"
-# The bot references no other project, so only its own folder goes in: a change to the API
-# or the SPA must not rebuild this image.
+# Only the bot and the projects it references go in: a change to the API or the SPA must not
+# rebuild this image.
 COPY LanguageLab.TgBot/ LanguageLab.TgBot/
+COPY LanguageLab.Application/ LanguageLab.Application/
+COPY LanguageLab.Infrastructure/ LanguageLab.Infrastructure/
+COPY LanguageLab.Domain/ LanguageLab.Domain/
 WORKDIR "/src/LanguageLab.TgBot"
 RUN dotnet publish "./LanguageLab.TgBot.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 

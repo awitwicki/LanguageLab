@@ -34,7 +34,7 @@ public sealed record TelegramWebAppOptions(string BotToken)
 
 public sealed record CurrentUserView(
     long Id, long TelegramUserId, string DisplayName, string? Username, string? PhotoUrl, UserRole Role,
-    string? Language, string? SuggestedLanguage, int? VerbsWordCount, string GrammarGoal);
+    string? Language, string? SuggestedLanguage, int? VerbsWordCount, string GrammarGoal, string? TimeZone);
 
 /// <summary>The body of POST /api/auth/telegram/webapp: window.Telegram.WebApp.initData, verbatim.</summary>
 public sealed record WebAppLoginRequest(string? InitData);
@@ -44,6 +44,10 @@ public sealed record SetLanguageRequest(string? Code);
 public sealed record SetVerbsWordCountRequest(int Words);
 
 public sealed record WordCountError(string Error);
+
+public sealed record SetTimeZoneRequest(string? TimeZone);
+
+public sealed record TimeZoneError(string Error);
 
 public sealed record SetGrammarGoalRequest(string? Level);
 
@@ -103,6 +107,15 @@ public static class AuthEndpoints
                 SetVerbsWordCountResult.Saved => Results.NoContent(),
                 SetVerbsWordCountResult.NotFound => Results.Unauthorized(),
                 _ => Results.Json(new WordCountError("invalid_value"), statusCode: StatusCodes.Status400BadRequest),
+            }).RequireAuthorization();
+
+        group.MapPut("/me/time-zone", async (
+            SetTimeZoneRequest body, ICurrentUserContext currentUser, AccountService accounts) =>
+            await accounts.SetTimeZoneAsync(currentUser.Require().Id, body.TimeZone) switch
+            {
+                SetTimeZoneResult.Saved => Results.NoContent(),
+                SetTimeZoneResult.NotFound => Results.Unauthorized(),
+                _ => Results.Json(new TimeZoneError("unknown_time_zone"), statusCode: StatusCodes.Status400BadRequest),
             }).RequireAuthorization();
 
         // Server-side, not just the browser's copy: a copied cookie dies too. That signs this
@@ -223,5 +236,6 @@ public static class AuthEndpoints
             user.Language,
             user.Language == null ? LearnerLanguages.FromTelegram(user.TelegramLanguageCode)?.Code : null,
             user.VerbsWordCount,
-            (user.GrammarGoal ?? GrammarLevel.A1).ToString());
+            (user.GrammarGoal ?? GrammarLevel.A1).ToString(),
+            user.TimeZone);
 }

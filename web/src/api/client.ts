@@ -17,6 +17,8 @@ export interface CurrentUser {
   verbsWordCount: number | null
   /** The CEFR level Grammar aims for, "A1"…"B2"; A1 until they pick one. */
   grammarGoal: string
+  /** IANA zone the daily streak counts days in; null until the browser has reported one. */
+  timeZone: string | null
 }
 
 /** One entry of the server's language catalog. */
@@ -27,7 +29,8 @@ export interface Language {
 }
 
 /** The admin list's row: the account, without the learner-language, verbs-drill and grammar fields /me carries. */
-export interface AdminUser extends Omit<CurrentUser, 'language' | 'suggestedLanguage' | 'verbsWordCount' | 'grammarGoal'> {
+export interface AdminUser
+  extends Omit<CurrentUser, 'language' | 'suggestedLanguage' | 'verbsWordCount' | 'grammarGoal' | 'timeZone'> {
   isBanned: boolean
   createdAt: string
   lastLoginAt: string | null
@@ -284,7 +287,7 @@ export interface RecentWords {
   unknown: RecentWord[]
 }
 
-export type TrainingMode = 'newBatch' | 'review'
+export type TrainingMode = 'newBatch' | 'review' | 'streak'
 
 /** Where the user was working: a whole book, or one of its chapters. */
 export interface SortingScope {
@@ -339,6 +342,21 @@ export interface BatchWord {
   wordPairId: number
   word: string
   translation: string
+}
+
+/** 'none' — before the subscription began; 'open' — can still be completed. */
+export type StreakDayStatus = 'none' | 'done' | 'paused' | 'missed' | 'open'
+
+export interface Streak {
+  subscribed: boolean
+  currentRun: number
+  bestRun: number
+  /** Set only while a missed yesterday can still be made up. */
+  yesterdayOpenUntilUtc: string | null
+  /** Oldest first, ending with the learner's today; day is yyyy-MM-dd. */
+  days: { day: string; status: StreakDayStatus }[]
+  wordsAvailable: boolean
+  verbsAvailable: boolean
 }
 
 export interface TrainingStarted {
@@ -1080,6 +1098,19 @@ export const api = {
 
   setVerbsWordCount: (words: number) =>
     request<null>('/api/auth/me/verbs-word-count', { method: 'PUT', body: JSON.stringify({ words }) }),
+
+  setTimeZone: (timeZone: string) =>
+    request<null>('/api/auth/me/time-zone', { method: 'PUT', body: JSON.stringify({ timeZone }) }),
+
+  getStreak: () => request<Streak>('/api/streak') as Promise<Streak>,
+
+  setStreakSubscription: (subscribed: boolean) =>
+    request<null>('/api/streak/subscription', { method: 'PUT', body: JSON.stringify({ subscribed }) }),
+
+  /** Null when there is nothing to learn. */
+  startStreakSession: () => request<TrainingStarted>('/api/streak/session', { method: 'POST' }),
+
+  reportVerbRoundFinished: () => request<null>('/api/irregular-verbs/rounds/finished', { method: 'POST' }),
 
   setGrammarGoal: (level: string) =>
     request<null>('/api/auth/me/grammar-goal', { method: 'PUT', body: JSON.stringify({ level }) }),

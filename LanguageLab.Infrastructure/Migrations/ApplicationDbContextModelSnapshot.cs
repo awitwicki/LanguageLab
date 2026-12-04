@@ -376,6 +376,65 @@ namespace LanguageLab.Infrastructure.Migrations
                     b.ToTable("StarredChapters");
                 });
 
+            modelBuilder.Entity("LanguageLab.Domain.Entities.StreakDay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Day")
+                        .IsUnique();
+
+                    b.ToTable("StreakDays");
+                });
+
+            modelBuilder.Entity("LanguageLab.Domain.Entities.StreakSubscription", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BestRun")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("ReminderSentFor")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("StartedOn")
+                        .HasColumnType("date");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("WarningSentFor")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("StreakSubscriptions");
+                });
+
             modelBuilder.Entity("LanguageLab.Domain.Entities.TelegramUser", b =>
                 {
                     b.Property<long>("Id")
@@ -422,6 +481,10 @@ namespace LanguageLab.Infrastructure.Migrations
 
                     b.Property<long>("TelegramUserId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("TimeZone")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Username")
                         .HasColumnType("text");
@@ -985,6 +1048,28 @@ namespace LanguageLab.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Chapter");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LanguageLab.Domain.Entities.StreakDay", b =>
+                {
+                    b.HasOne("LanguageLab.Domain.Entities.TelegramUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LanguageLab.Domain.Entities.StreakSubscription", b =>
+                {
+                    b.HasOne("LanguageLab.Domain.Entities.TelegramUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });

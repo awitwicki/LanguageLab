@@ -63,6 +63,12 @@ public class TelegramUser : BaseEntity
     public GrammarLevel? GrammarGoal { get; set; }
 
     /// <summary>
+    /// IANA time zone id as the browser reports it ("Europe/Warsaw"); the streak's days are
+    /// counted in it. Null until the learner has opened the site once, which reads as UTC.
+    /// </summary>
+    public string? TimeZone { get; set; }
+
+    /// <summary>
     /// What to call this person on screen. Lives here rather than in a view mapper because
     /// both /api/auth/me and the admin list need the same answer, and the fallbacks matter:
     /// Telegram guarantees first_name at login, but a row can predate any login.

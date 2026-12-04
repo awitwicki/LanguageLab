@@ -13,11 +13,22 @@ public class BotOptionsTests
     [Fact]
     public void Reads_the_token_and_the_app_url()
     {
-        var options = BotOptions.Read(
-            Config(("Telegram:BotToken", "123:abc"), ("WebApp:Url", "https://l.kodzuverse.com")));
+        var options = BotOptions.Read(Config(
+            ("Telegram:BotToken", "123:abc"), ("WebApp:Url", "https://l.kodzuverse.com"),
+            ("ConnectionStrings:DefaultConnection", "Host=db")));
 
         Assert.Equal("123:abc", options.BotToken);
         Assert.Equal("https://l.kodzuverse.com", options.WebAppUrl);
+        Assert.Equal("Host=db", options.ConnectionString);
+    }
+
+    [Fact]
+    public void Read_names_the_missing_connection_string()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            BotOptions.Read(Config(("Telegram:BotToken", "123:abc"), ("WebApp:Url", "https://l.kodzuverse.com"))));
+
+        Assert.Contains("ConnectionStrings:DefaultConnection", error.Message);
     }
 
     [Fact]
@@ -27,6 +38,7 @@ public class BotOptionsTests
 
         Assert.Contains("Telegram:BotToken", error.Message);
         Assert.Contains("WebApp:Url", error.Message);
+        Assert.Contains("ConnectionStrings:DefaultConnection", error.Message);
     }
 
     // Telegram refuses a Mini App over plain http, and that refusal would only show up as a
@@ -37,7 +49,8 @@ public class BotOptionsTests
     public void Refuses_an_app_url_that_is_not_https(string url)
     {
         var error = Assert.Throws<InvalidOperationException>(() =>
-            BotOptions.Read(Config(("Telegram:BotToken", "123:abc"), ("WebApp:Url", url))));
+            BotOptions.Read(Config(
+                ("Telegram:BotToken", "123:abc"), ("WebApp:Url", url), ("ConnectionStrings:DefaultConnection", "Host=db"))));
 
         Assert.Contains("https://", error.Message);
     }

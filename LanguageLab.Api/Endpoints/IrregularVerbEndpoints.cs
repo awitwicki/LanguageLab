@@ -1,4 +1,5 @@
 using LanguageLab.Application.Services;
+using LanguageLab.Application.Streaks;
 using LanguageLab.Domain.Entities;
 using LanguageLab.Domain.IrregularVerbs;
 using LanguageLab.Domain.Languages;
@@ -65,6 +66,15 @@ public static class IrregularVerbEndpoints
 
             // No session means ordinary training has passed every verb of its stage.
             return session == null ? Results.NoContent() : Results.Ok(session);
+        });
+
+        // The server keeps no verb session, so the browser says when a batch round reached its
+        // end. Taking its word costs nothing: the only streak it can pad is its own.
+        verbs.MapPost("/rounds/finished", async (StreakService streaks, ICurrentUserContext currentUser) =>
+        {
+            await streaks.CreditAsync(currentUser.Require().Id, DateTime.UtcNow);
+
+            return Results.NoContent();
         });
 
         verbs.MapPost("/answers", async (

@@ -1,0 +1,156 @@
+/* The same card as the stats and the recent lists below it. */
+.streak-card {
+  justify-self: stretch;
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  margin-bottom: 28px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+}
+
+.streak-card-off {
+  justify-items: start;
+}
+
+.streak-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.streak-flame {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.streak-flame-outer {
+  fill: var(--surface-2);
+}
+
+.streak-flame-inner {
+  fill: var(--surface);
+}
+
+.streak-flame.lit .streak-flame-outer {
+  fill: var(--streak);
+}
+
+.streak-flame.lit .streak-flame-inner {
+  fill: var(--streak-core);
+}
+
+.streak-best {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
+/* Fourteen days, evenly spread so the strip fits a phone without scrolling. */
+.streak-days {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.streak-day {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.streak-weekday {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-2);
+}
+
+.streak-day:last-child .streak-weekday {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.streak-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(22px, calc(100% - 4px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.streak-mark svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.streak-day-done .streak-mark {
+  background: var(--streak);
+}
+
+.streak-day-done .streak-mark svg {
+  stroke: var(--on-streak);
+}
+
+.streak-day-paused .streak-mark {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--streak);
+}
+
+.streak-day-paused .streak-mark svg {
+  stroke: var(--streak);
+}
+
+.streak-day-open .streak-mark {
+  border: 2px dashed var(--accent);
+}
+
+.streak-day-missed .streak-mark {
+  background: var(--surface-2);
+}
+
+.streak-day-missed .streak-mark svg {
+  stroke: var(--text-2);
+}
+
+.streak-day-none .streak-mark {
+  border: 1px solid var(--hairline);
+}
+
+/* The chain: neighbouring days that hold the run are joined, a pause included. */
+:is(.streak-day-done, .streak-day-paused) + :is(.streak-day-done, .streak-day-paused)::before {
+  content: '';
+  position: absolute;
+  right: 50%;
+  bottom: 7px;
+  width: 100%;
+  height: 4px;
+  background: var(--streak);
+  opacity: 0.45;
+}
+
+.streak-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.streak-off {
+  justify-self: end;
+}
+
+@media (max-width: 480px) {
+  .streak-card {
+    padding: 16px;
+  }
+}

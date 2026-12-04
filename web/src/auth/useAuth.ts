@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, setUnauthorizedHandler, type CurrentUser, type WebAppLogin } from '../api/client'
 import { telegramInitData } from './telegram'
+import { syncTimeZone } from './timeZone'
 
 export type AuthState =
   | { status: 'loading' }
@@ -48,6 +49,10 @@ export function useAuth() {
 
     setLoginFailed(false)
     setState(login)
+
+    if (login.status === 'signed-in') {
+      void syncTimeZone(login.user)
+    }
   }, [])
 
   useEffect(() => {
@@ -67,6 +72,7 @@ export function useAuth() {
 
         if (user) {
           setState({ status: 'signed-in', user })
+          void syncTimeZone(user)
           return
         }
 

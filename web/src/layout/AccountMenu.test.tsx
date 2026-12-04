@@ -15,6 +15,7 @@ const member: CurrentUser = {
   suggestedLanguage: null,
   verbsWordCount: null,
   grammarGoal: 'A1',
+  timeZone: null,
 }
 
 const admin: CurrentUser = { ...member, id: 1, displayName: 'Ada Vance', role: 'admin' }

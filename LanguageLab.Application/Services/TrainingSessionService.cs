@@ -1,3 +1,4 @@
+using LanguageLab.Application.Streaks;
 using LanguageLab.Application.Translation;
 using LanguageLab.Domain.Entities;
 using LanguageLab.Domain.Training;
@@ -63,12 +64,18 @@ public class TrainingSessionService
 
     private readonly ApplicationDbContext _dbContext;
     private readonly WordSelectionService _selection;
+    private readonly StreakBatchService _streakBatch;
+    private readonly StreakService _streaks;
     private readonly Random _rng = Random.Shared;
 
-    public TrainingSessionService(ApplicationDbContext dbContext, WordSelectionService selection)
+    public TrainingSessionService(
+        ApplicationDbContext dbContext, WordSelectionService selection,
+        StreakBatchService streakBatch, StreakService streaks)
     {
         _dbContext = dbContext;
         _selection = selection;
+        _streakBatch = streakBatch;
+        _streaks = streaks;
     }
 
     public async Task<Training?> StartNewBatchAsync(
@@ -126,6 +133,28 @@ public class TrainingSessionService
             DirectionPolicy.Random, nowUtc);
     }
 
+    /// <summary>
+    /// The daily streak's exercise: a batch of new words drawn across books (see
+    /// <see cref="StreakBatchService"/>), or the global review when there are no new ones.
+    /// Null when there is nothing to ask at all.
+    /// </summary>
+    public async Task<Training?> StartStreakAsync(long userId, string language, DateTime nowUtc)
+    {
+        var words = await _streakBatch.PickAsync(userId, language, WordSelectionService.NewBatchSize);
+
+        if (words.Count == 0)
+        {
+            return await StartReviewAsync(userId, language, nowUtc);
+        }
+
+        var pool = await _selection.GetDistractorPoolAsync(
+            userId, language, null, WordSelectionService.DistractorPoolSize, _rng);
+
+        return await CreateTrainingAsync(
+            userId, null, null, TrainingMode.Streak, language, words, NewBatchRepeats, pool,
+            DirectionPolicy.EnToNative, nowUtc);
+    }
+
     /// <summary>The failed words drilled again, in the language the previous session was built in.</summary>
     public async Task<Training?> StartRetryAsync(long userId, long previousTrainingId, DateTime nowUtc)
     {
@@ -155,8 +184,11 @@ public class TrainingSessionService
         var pool = await _selection.GetDistractorPoolAsync(
             userId, previous.Language, previous.DictionaryId, WordSelectionService.DistractorPoolSize, _rng);
 
+        // A retried streak batch has no dictionary to reopen either, so it stays one.
+        var mode = previous.Mode == TrainingMode.Streak ? TrainingMode.Streak : TrainingMode.NewBatch;
+
         return await CreateTrainingAsync(
-            userId, previous.DictionaryId, previous.ChapterId, TrainingMode.NewBatch, previous.Language, words,
+            userId, previous.DictionaryId, previous.ChapterId, mode, previous.Language, words,
             NewBatchRepeats, pool,
             DirectionPolicy.EnToNative, nowUtc);
     }
@@ -435,6 +467,13 @@ public class TrainingSessionService
         {
             training.FinishedAt = nowUtc;
             await _dbContext.SaveChangesAsync();
+
+            // Only the first finish counts, and only a session something was answered in:
+            // removing every word with "I know this" is not an exercise.
+            if (answered.Count > 0)
+            {
+                await _streaks.CreditAsync(training.UserId, nowUtc);
+            }
         }
 
         var totalAnswers = answered.Count;

@@ -7,7 +7,12 @@ import { readSavedSession, writeSavedSession } from './savedSession'
 import { PassStreak } from './session'
 import { useVerbSession } from './useVerbSession'
 
-const apiMock = vi.hoisted(() => ({ getVerbSession: vi.fn(), postVerbAnswers: vi.fn(), setVerbsWordCount: vi.fn() }))
+const apiMock = vi.hoisted(() => ({
+  getVerbSession: vi.fn(),
+  postVerbAnswers: vi.fn(),
+  setVerbsWordCount: vi.fn(),
+  reportVerbRoundFinished: vi.fn(),
+}))
 vi.mock('../api/client', () => ({ api: apiMock }))
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -103,6 +108,7 @@ beforeEach(() => {
   window.localStorage.clear()
   apiMock.postVerbAnswers.mockResolvedValue({ results: [] })
   apiMock.setVerbsWordCount.mockResolvedValue(null)
+  apiMock.reportVerbRoundFinished.mockResolvedValue(null)
 })
 
 describe('useVerbSession, ordinary training', () => {
@@ -210,6 +216,65 @@ describe('useVerbSession, ordinary training', () => {
     expect(result.current.scope).toEqual({ passed: 3, total: 27 })
   })
 
+  it('reports a finished batch round once', async () => {
+    const result = await arrange([verb('a')])
+    await act(async () => result.current.start())
+    expect(apiMock.reportVerbRoundFinished).not.toHaveBeenCalled()
+
+    for (let i = 0; i < PassStreak; i++) {
+      await act(async () => result.current.answer(right(result)))
+    }
+
+    await flush()
+
+    expect(result.current.phase).toBe('done')
+    expect(apiMock.reportVerbRoundFinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed report does not disturb the done screen', async () => {
+    apiMock.reportVerbRoundFinished.mockRejectedValue(new Error('offline'))
+    const result = await arrange([verb('a')])
+    await act(async () => result.current.start())
+
+    for (let i = 0; i < PassStreak; i++) {
+      await act(async () => result.current.answer(right(result)))
+    }
+
+    await flush()
+
+    expect(result.current.phase).toBe('done')
+    expect(result.current.error).toBeNull()
+  })
+
+  it('autoStart begins the drill with the saved word count, once', async () => {
+    apiMock.getVerbSession.mockResolvedValue(batch([verb('a'), verb('b'), verb('c')]))
+    const phases = new Set<string>()
+    const result = await renderHook(() => {
+      const session = useVerbSession(BatchQuery, undefined, 2, undefined, true)
+      phases.add(session.phase)
+
+      return session
+    })
+    await flush()
+
+    expect(result.current.phase).toBe('drill')
+    expect(phases.has('start')).toBe(false)
+    expect(result.current.words).toBe(2)
+    expect(apiMock.setVerbsWordCount).not.toHaveBeenCalled()
+
+    for (let i = 0; i < PassStreak * 2; i++) {
+      await act(async () => result.current.answer(right(result)))
+    }
+
+    await flush()
+    expect(result.current.phase).toBe('done')
+
+    // "Next words" is the learner's own choice again: the start screen, as usual.
+    await act(async () => result.current.nextWords())
+    await flush()
+    expect(result.current.phase).toBe('start')
+  })
+
   /// Review focus 3: the next window is computed from what the server has recorded.
   it('drains the outbox before asking for the next words', async () => {
     const result = await arrange([verb('a')])
@@ -295,6 +360,18 @@ describe('useVerbSession, a free run', () => {
     await act(async () => result.current.answer(right(result)))
 
     expect(result.current.card!.verb.v1).toBe('b')
+  })
+
+  it('does not report a free run as a finished round', async () => {
+    apiMock.getVerbSession.mockResolvedValue(free([verb('a')], 20))
+    const result = await renderHook(() => useVerbSession(FreeQuery))
+    await flush()
+
+    for (let i = 0; i < PassStreak; i++) {
+      await act(async () => result.current.answer(right(result)))
+    }
+
+    expect(apiMock.reportVerbRoundFinished).not.toHaveBeenCalled()
   })
 
   it('refills before the queue runs out', async () => {
