@@ -239,7 +239,7 @@ describe('ReaderScreen', () => {
     expect(container.querySelector('.reader-chapter-title')!.textContent).toBe('Year 62')
   })
 
-  it('opens the word panel on a tap and closes it on a tap beside the words', async () => {
+  it('opens the word panel on a tap and closes it on a tap outside it', async () => {
     const { container } = await openReader()
 
     await click([...container.querySelectorAll('.reader-word')].find((w) => w.textContent === 'adjust')!)
@@ -247,8 +247,11 @@ describe('ReaderScreen', () => {
     expect(apiMock.getReaderWord).toHaveBeenCalledWith('adjust', null)
     expect(container.querySelector('.word-panel')).not.toBeNull()
 
-    await click(container.querySelector('.reader-body')!)
-    expect(container.querySelector('.word-panel')).toBeNull()
+    // The scrim lies over the whole page, the other words included: a tap there only closes.
+    await click(container.querySelector('.word-panel-scrim')!)
+    await vi.waitFor(() => expect(container.querySelector('.word-panel')).toBeNull())
+    expect(container.querySelector('.word-panel-scrim')).toBeNull()
+    expect(apiMock.getReaderWord).toHaveBeenCalledOnce()
   })
 
   it('translates a sentence and keeps the translation on the device', async () => {

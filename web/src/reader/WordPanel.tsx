@@ -61,8 +61,8 @@ function missingTranslationCaption(word: ReaderWord): string {
 /** A swipe down this far closes the panel. */
 const SWIPE_CLOSE_PX = 60
 
-/** Matches --dur-sheet in index.css. */
-export const SHEET_OUT_MS = 220
+/** Matches --dur-sheet-out in index.css. */
+export const SHEET_OUT_MS = 500
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
@@ -199,92 +199,98 @@ export function WordPanel({ lemma, form, count, dictionaryId, onClose, onStatusC
   }
 
   return (
-    <section
-      className={closing ? 'word-panel word-panel-closing' : 'word-panel'}
-      role="dialog"
-      aria-label={`Word: ${lemma}`}
-      onTouchStart={(event) => {
-        touchStart.current = event.touches[0]?.clientY ?? null
-      }}
-      onTouchEnd={(event) => {
-        const start = touchStart.current
-        const end = event.changedTouches[0]?.clientY
+    <>
+      <div
+        className={closing ? 'word-panel-scrim word-panel-scrim-closing' : 'word-panel-scrim'}
+        onClick={dismiss}
+      />
+      <section
+        className={closing ? 'word-panel word-panel-closing' : 'word-panel'}
+        role="dialog"
+        aria-label={`Word: ${lemma}`}
+        onTouchStart={(event) => {
+          touchStart.current = event.touches[0]?.clientY ?? null
+        }}
+        onTouchEnd={(event) => {
+          const start = touchStart.current
+          const end = event.changedTouches[0]?.clientY
 
-        if (start !== null && end !== undefined && end - start > SWIPE_CLOSE_PX) dismiss()
-        touchStart.current = null
-      }}
-    >
-      <div className="word-panel-head">
-        <h2 className="word-panel-lemma">{lemma}</h2>
-        {form.toLowerCase() !== lemma && (
-          <span className="word-panel-form">
-            {form} → {lemma}
-          </span>
+          if (start !== null && end !== undefined && end - start > SWIPE_CLOSE_PX) dismiss()
+          touchStart.current = null
+        }}
+      >
+        <div className="word-panel-head">
+          <h2 className="word-panel-lemma">{lemma}</h2>
+          {form.toLowerCase() !== lemma && (
+            <span className="word-panel-form">
+              {form} → {lemma}
+            </span>
+          )}
+          <button type="button" className="word-panel-close" aria-label="Close" onClick={dismiss}>
+            ×
+          </button>
+        </div>
+
+        <p className="word-panel-meta">
+          <span className={`word-panel-status word-panel-status-${shelf}`}>{SHELF_LABEL[shelf]}</span>
+          {' · '}
+          <span className="num">seen {formatInt(count)}× in this book</span>
+        </p>
+
+        {word === null && error === null && (
+          <p className="word-panel-skeleton" role="status" aria-busy="true" aria-label="Looking this word up…">
+            <span className="skeleton skeleton-line" style={{ width: '58%' }} />
+          </p>
         )}
-        <button type="button" className="word-panel-close" aria-label="Close" onClick={dismiss}>
-          ×
-        </button>
-      </div>
 
-      <p className="word-panel-meta">
-        <span className={`word-panel-status word-panel-status-${shelf}`}>{SHELF_LABEL[shelf]}</span>
-        {' · '}
-        <span className="num">seen {formatInt(count)}× in this book</span>
-      </p>
+        {word?.translation && (
+          <p className="word-panel-translation" lang={language}>
+            {word.translation}
+          </p>
+        )}
 
-      {word === null && error === null && (
-        <p className="word-panel-skeleton" role="status" aria-busy="true" aria-label="Looking this word up…">
-          <span className="skeleton skeleton-line" style={{ width: '58%' }} />
+        {word && needsTranslation && (
+          <label className="word-panel-typed">
+            <span>{missingTranslationCaption(word)}</span>
+            <input
+              className="word-panel-input"
+              value={typed}
+              placeholder="Type a translation"
+              lang={language}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </label>
+        )}
+
+        {error && <p className="word-panel-error">{error}</p>}
+
+        <div className="word-panel-actions">
+          {BUTTONS.map((entry) => {
+            const marked = entry === markedButton
+            // A marked button only undoes, so the typed translation is beside the point there.
+            const blocked = marked
+              ? !word?.canReset
+              : entry.action === 'learn' && needsTranslation && typed.trim() === ''
+
+            return (
+              <ShelfButton
+                key={entry.action}
+                className={`btn ${entry.className}`}
+                busy={busy === entry.action}
+                marked={marked}
+                disabled={!word || busy !== null || blocked}
+                onClick={() => void act(entry)}
+              >
+                {entry.label}
+              </ShelfButton>
+            )
+          })}
+        </div>
+
+        <p className="word-panel-hint">
+          {hint() ?? (error === null && <span className="skeleton skeleton-line" style={{ width: '52%' }} />)}
         </p>
-      )}
-
-      {word?.translation && (
-        <p className="word-panel-translation" lang={language}>
-          {word.translation}
-        </p>
-      )}
-
-      {word && needsTranslation && (
-        <label className="word-panel-typed">
-          <span>{missingTranslationCaption(word)}</span>
-          <input
-            className="word-panel-input"
-            value={typed}
-            placeholder="Type a translation"
-            lang={language}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-        </label>
-      )}
-
-      {error && <p className="word-panel-error">{error}</p>}
-
-      <div className="word-panel-actions">
-        {BUTTONS.map((entry) => {
-          const marked = entry === markedButton
-          // A marked button only undoes, so the typed translation is beside the point there.
-          const blocked = marked
-            ? !word?.canReset
-            : entry.action === 'learn' && needsTranslation && typed.trim() === ''
-
-          return (
-            <ShelfButton
-              key={entry.action}
-              className={`btn ${entry.className}`}
-              busy={busy === entry.action}
-              marked={marked}
-              disabled={!word || busy !== null || blocked}
-              onClick={() => void act(entry)}
-            >
-              {entry.label}
-            </ShelfButton>
-          )
-        })}
-      </div>
-
-      <p className="word-panel-hint">
-        {hint() ?? (error === null && <span className="skeleton skeleton-line" style={{ width: '52%' }} />)}
-      </p>
-    </section>
+      </section>
+    </>
   )
 }

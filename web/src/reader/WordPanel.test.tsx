@@ -48,10 +48,10 @@ async function open(word: ReaderWord, dictionaryId: number | null = 10) {
   return { ...view, onClose, onStatusChange }
 }
 
-const closesAfterSlide = async (container: HTMLElement, onClose: () => void) => {
+const closesAfterFade = async (container: HTMLElement, onClose: () => void) => {
   expect(container.querySelector('.word-panel')!.classList).toContain('word-panel-closing')
   expect(onClose).not.toHaveBeenCalled()
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce(), { timeout: SHEET_OUT_MS * 5 })
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce(), { timeout: SHEET_OUT_MS * 3 })
 }
 
 const button = (container: HTMLElement, text: string) =>
@@ -83,7 +83,7 @@ describe('WordPanel', () => {
     )
   })
 
-  it('sends the word to training with the book it was read in, then slides away', async () => {
+  it('sends the word to training with the book it was read in, then fades away', async () => {
     const { container, onStatusChange, onClose } = await open(adjust)
 
     await click(button(container, 'Add to training'))
@@ -92,7 +92,7 @@ describe('WordPanel', () => {
     expect(apiMock.learnWord).toHaveBeenCalledWith('adjust', undefined, 10)
     expect(onStatusChange).toHaveBeenCalledWith('adjust', 'learning')
     expect(container.querySelector('.word-panel-meta')!.textContent).toContain('Learning')
-    await closesAfterSlide(container, onClose)
+    await closesAfterFade(container, onClose)
   })
 
   it("sends the model's translation along: a word outside the lexicon has no shared one to fall back on", async () => {
@@ -118,7 +118,7 @@ describe('WordPanel', () => {
     expect(apiMock.learnWord).toHaveBeenCalledWith('adjust', 'налаштувати', null)
   })
 
-  it('marks the word known, then slides away', async () => {
+  it('marks the word known, then fades away', async () => {
     const { container, onStatusChange, onClose } = await open(adjust)
 
     await click(button(container, 'I know it'))
@@ -126,7 +126,7 @@ describe('WordPanel', () => {
 
     expect(apiMock.knowWord).toHaveBeenCalledWith('adjust')
     expect(onStatusChange).toHaveBeenCalledWith('adjust', 'known')
-    await closesAfterSlide(container, onClose)
+    await closesAfterFade(container, onClose)
   })
 
   it('ignores a name, stops highlighting it and closes', async () => {
@@ -137,7 +137,7 @@ describe('WordPanel', () => {
 
     expect(apiMock.ignoreWord).toHaveBeenCalledWith('frank')
     expect(onStatusChange).toHaveBeenCalledWith('frank', 'known')
-    await closesAfterSlide(container, onClose)
+    await closesAfterFade(container, onClose)
   })
 
   it('holds the translation place with a shimmering bar while the word is looked up', async () => {
@@ -212,7 +212,7 @@ describe('WordPanel', () => {
     expect(apiMock.resetWord).toHaveBeenCalledWith('frank')
     expect(apiMock.ignoreWord).not.toHaveBeenCalled()
     expect(view.onStatusChange).toHaveBeenCalledWith('frank', 'new')
-    await closesAfterSlide(view.container, view.onClose)
+    await closesAfterFade(view.container, view.onClose)
   })
 
   it('moves the word to another shelf when a different button is tapped', async () => {
@@ -252,7 +252,15 @@ describe('WordPanel', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
 
-    await closesAfterSlide(container, onClose)
+    await closesAfterFade(container, onClose)
+  })
+
+  it('closes on a tap on the scrim behind it', async () => {
+    const { container, onClose } = await open(adjust)
+
+    await click(container.querySelector('.word-panel-scrim')!)
+
+    await closesAfterFade(container, onClose)
   })
 
   it('stays open when the action fails', async () => {
