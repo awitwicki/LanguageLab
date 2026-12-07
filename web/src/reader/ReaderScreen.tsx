@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type MouseEvent,
 } from 'react'
 import { api, type ReaderBookDto } from '../api/client'
 import { formatInt, formatWait, percentOf } from '../lib/format'
@@ -455,10 +454,6 @@ export function ReaderScreen({ hash, store, onBack, onOpenDictionary }: Props) {
     })
   }, [])
 
-  const onBodyClick = (event: MouseEvent) => {
-    if (!(event.target as Element).closest('.reader-word, button')) setSelection(null)
-  }
-
   const changeSettings = (next: ReaderSettings) => {
     // Mounting the rest of the chapter — or letting it go again — changes how much page stands above
     // the reader. Measure the sentence being read while it is still where it was, and the layout
@@ -548,7 +543,7 @@ export function ReaderScreen({ hash, store, onBack, onOpenDictionary }: Props) {
         </p>
       )}
 
-      <main className="reader-body" ref={bodyRef} onClick={onBodyClick}>
+      <main className="reader-body" ref={bodyRef}>
         {position.chapterIndex > 0 && (
           <div className="reader-chapter-nav">
             <button type="button" className="btn btn-quiet" onClick={() => goToChapter(position.chapterIndex - 1)}>

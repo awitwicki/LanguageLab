@@ -1,3 +1,32 @@
+/*
+ * Dims the page behind the open panel and takes every tap that misses it: a tap there closes the
+ * panel and goes no further, so it never lands on another word.
+ */
+.word-panel-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: var(--reader-scrim);
+  animation: word-panel-scrim-in var(--dur-sheet) var(--ease);
+}
+
+@keyframes word-panel-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.word-panel-scrim-closing {
+  pointer-events: none;
+  animation: word-panel-scrim-out var(--dur-sheet-out) var(--ease-in) forwards;
+}
+
+@keyframes word-panel-scrim-out {
+  to {
+    opacity: 0;
+  }
+}
+
 .word-panel {
   position: fixed;
   left: 0;
@@ -14,7 +43,7 @@
   animation: word-panel-in var(--dur-sheet) var(--ease);
 }
 
-/* The panel slides up out of the edge it belongs to; word-panel-closing reverses it. */
+/* The panel slides up out of the edge it belongs to; word-panel-closing fades it out where it stands. */
 @keyframes word-panel-in {
   from {
     transform: translateY(100%);
@@ -23,12 +52,12 @@
 
 .word-panel-closing {
   pointer-events: none;
-  animation: word-panel-out var(--dur-sheet) var(--ease-in) forwards;
+  animation: word-panel-out var(--dur-sheet-out) var(--ease-in) forwards;
 }
 
 @keyframes word-panel-out {
   to {
-    transform: translateY(100%);
+    opacity: 0;
   }
 }
 

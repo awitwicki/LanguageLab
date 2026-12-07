@@ -63,9 +63,10 @@
   --content-max: 880px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur: 160ms;
-  /* A bottom sheet leaving the screen; WordPanel's SHEET_OUT_MS mirrors --dur-sheet. */
+  /* A bottom sheet sliding in, then fading out; WordPanel's SHEET_OUT_MS mirrors --dur-sheet-out. */
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --dur-sheet: 220ms;
+  --dur-sheet-out: 500ms;
   /* One crossing of a placeholder's sheen — slow enough to read as waiting, not as nagging. */
   --dur-shimmer: 1300ms;
 }
@@ -412,6 +413,7 @@ select {
   --reader-translation-bg: #eceff5;
   --reader-translation-text: #3d4556;
   --reader-tap-wash: rgba(79, 91, 213, 0.24);
+  --reader-scrim: rgba(13, 15, 20, 0.4);
   --skeleton-base: rgba(26, 29, 36, 0.1);
   --skeleton-sheen: rgba(26, 29, 36, 0.17);
 }
@@ -430,6 +432,7 @@ select {
   --reader-translation-bg: #1a1e26;
   --reader-translation-text: #b8c0cf;
   --reader-tap-wash: rgba(124, 140, 255, 0.34);
+  --reader-scrim: rgba(0, 0, 0, 0.55);
   --skeleton-base: rgba(238, 241, 245, 0.09);
   --skeleton-sheen: rgba(238, 241, 245, 0.17);
 }
