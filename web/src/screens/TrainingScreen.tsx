@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type NextQuestion, type TrainingStarted, type TrainingSummary } from '../api/client'
-import { SortingProgress } from '../components/SortingProgress'
+import { ProgressBar } from '../components/ProgressBar'
 import { formatDue, percentOf } from '../lib/format'
 import './TrainingScreen.css'
 
@@ -269,14 +269,17 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
             {dictionaryName} · {scopeTitle}
           </p>
           <h1 className="large-title">{session.mode === 'review' ? 'Words to review' : 'New words'}</h1>
-          <ul className="cards-list">
-            {session.words.map((w) => (
+          <ol className="cards-list">
+            {session.words.map((w, index) => (
               <li key={w.wordPairId} className="cards-row">
-                <span className="cards-word">{w.word}</span>
-                <span className="cards-translation">{w.translation}</span>
+                <span className="cards-rank num">{index + 1}</span>
+                <span className="cards-entry">
+                  <span className="cards-word">{w.word}</span>
+                  <span className="footnote">{w.translation}</span>
+                </span>
               </li>
             ))}
-          </ul>
+          </ol>
           <div>
             <button type="button" className="btn btn-primary btn-lg" onClick={startQuiz}>
               Start quiz <kbd>Enter</kbd>
@@ -287,17 +290,19 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
 
       {phase === 'quiz' && next && question && (
         <>
-          <SortingProgress
-            scope={dictionaryName}
-            title={scopeTitle}
-            sorted={next.answered}
-            total={next.total}
-            counts={`Question ${next.answered + 1} of ${next.total}`}
-          />
-
           {notice && <p className="footnote quiz-notice">{notice}</p>}
 
           <div className="quiz-card">
+            {/* Progress sits inside the card, on one line: a header card of its own pushed the
+                options off a phone's screen. */}
+            <div className="quiz-progress">
+              <p className="quiz-counts num" aria-live="polite">
+                Question {next.answered + 1} of {next.total}
+              </p>
+              <p className="quiz-percent num">{percentOf(next.answered, next.total)}%</p>
+              <ProgressBar sorted={next.answered} total={next.total} showLabel={false} />
+            </div>
+
             <p key={question.id} className="quiz-prompt">
               {question.prompt}
             </p>

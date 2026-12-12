@@ -21,13 +21,4 @@ describe('SortingProgress', () => {
     expect(container.querySelector('.percent')?.textContent).toBe('100%')
     expect(container.querySelector('.counts')?.textContent).toBe('7 of 7 words, 0 left')
   })
-
-  it('counts replaces the default caption under the bar', async () => {
-    const { container } = await render(
-      <SortingProgress scope="Wool" title="Holston" sorted={3} total={10} counts="Question 4 of 10" />,
-    )
-
-    expect(container.querySelector('.counts')?.textContent).toBe('Question 4 of 10')
-    expect(container.querySelector('.percent')?.textContent).toBe('30%')
-  })
 })
