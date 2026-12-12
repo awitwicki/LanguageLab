@@ -62,7 +62,7 @@ function missingTranslationCaption(word: ReaderWord): string {
 const SWIPE_CLOSE_PX = 60
 
 /** Matches --dur-sheet-out in index.css. */
-export const SHEET_OUT_MS = 500
+export const SHEET_OUT_MS = 250
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
