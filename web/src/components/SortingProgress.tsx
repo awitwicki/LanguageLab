@@ -9,11 +9,9 @@ interface Props {
   title: string
   sorted: number
   total: number
-  /** The caption under the bar. By default "X of Y words, Z left"; the quiz passes "Question N of M". */
-  counts?: string
 }
 
-export function SortingProgress({ scope, title, sorted, total, counts }: Props) {
+export function SortingProgress({ scope, title, sorted, total }: Props) {
   const percent = percentOf(sorted, total)
   const remaining = Math.max(0, total - sorted)
 
@@ -26,7 +24,7 @@ export function SortingProgress({ scope, title, sorted, total, counts }: Props) 
       <p className="percent num">{percent}%</p>
       <ProgressBar sorted={sorted} total={total} showLabel={false} />
       <p className="counts num" aria-live="polite">
-        {counts ?? `${formatProgress(sorted, total)} words, ${formatInt(remaining)} left`}
+        {formatProgress(sorted, total)} words, {formatInt(remaining)} left
       </p>
     </section>
   )

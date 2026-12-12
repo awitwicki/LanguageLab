@@ -150,7 +150,7 @@ describe('TrainingScreen — quiz', () => {
     const options = [...container.querySelectorAll<HTMLButtonElement>('.option')]
     expect(options.map((o) => o.querySelector('kbd')?.textContent)).toEqual(['1', '2', '3'])
     expect(options.map((o) => o.querySelector('.option-label')?.textContent)).toEqual(['силос', 'дотримуватися', 'зненацька'])
-    expect(container.querySelector('.counts')?.textContent).toBe('Question 1 of 4')
+    expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 1 of 4')
   })
 
   it('a wrong answer: highlight, a line with the right translation, "Next" fetches the next one', async () => {
