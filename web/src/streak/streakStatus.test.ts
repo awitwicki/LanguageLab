@@ -13,7 +13,6 @@ function streak(yesterday: StreakDayStatus, today: StreakDayStatus, overrides: P
       { day: '2026-12-04', status: today },
     ],
     wordsAvailable: true,
-    verbsAvailable: false,
     ...overrides,
   }
 }

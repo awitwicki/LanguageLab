@@ -50,8 +50,8 @@ type Route =
     }
   | { name: 'verbs' }
   | { name: 'verbs-stage'; group: number }
-  | { name: 'verbs-drill'; query: DrillQuery; title: string; resume?: SavedSession; autoStart?: boolean }
-  /** The daily streak's way in: pick an exercise and go. */
+  | { name: 'verbs-drill'; query: DrillQuery; title: string; resume?: SavedSession }
+  /** The daily streak's way in: straight into today's word exercise. */
   | { name: 'streak' }
   | { name: 'grammar' }
   | { name: 'grammar-topic'; key: string }
@@ -352,7 +352,7 @@ export default function App() {
 
         {route.name === 'streak' && (
           <StreakStartScreen
-            onStartWords={(started) =>
+            onStart={(started) =>
               setRoute({
                 name: 'training',
                 dictionaryId: null,
@@ -362,7 +362,6 @@ export default function App() {
                 started,
               })
             }
-            onStartVerbs={(query, title) => setRoute({ name: 'verbs-drill', query, title, autoStart: true })}
             onBack={() => setRoute({ name: 'home' })}
           />
         )}
@@ -404,7 +403,6 @@ export default function App() {
             title={route.title}
             userId={state.user.id}
             resume={route.resume}
-            autoStart={route.autoStart}
             wordCount={state.user.verbsWordCount}
             onWordCountSaved={() => void refreshUser()}
             onStartDrill={(query, title) => setRoute({ name: 'verbs-drill', query, title })}

@@ -99,8 +99,7 @@ bar's length carrying the exact level.
 `POST /rounds/finished` is the browser saying a batch round reached its end — the server keeps no
 session, so this is how a verbs round counts towards the
 [daily streak](vocabulary-and-training.md#daily-streak). A free run has no end and never reports.
-The streak opens a round with `autoStart`, which skips the start screen once and drills the
-account's last word count.
+The streak's own button never leads here: it always starts the word exercise.
 
 ## Pronunciation
 

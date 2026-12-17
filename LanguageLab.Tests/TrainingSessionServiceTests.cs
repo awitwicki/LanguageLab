@@ -79,8 +79,32 @@ public class TrainingSessionServiceTests
         Assert.Equal(TrainingMode.Streak, training.Mode);
         Assert.Null(training.DictionaryId);
         var questions = await db.TrainingQuestions.Where(q => q.TrainingId == training.Id).ToListAsync();
-        Assert.Equal(WordSelectionService.NewBatchSize * TrainingSessionService.NewBatchRepeats, questions.Count);
-        Assert.All(questions, q => Assert.Equal(QuestionDirection.EnToNative, q.Direction));
+        Assert.Equal(StreakBatchService.Size * TrainingSessionService.NewBatchRepeats, questions.Count);
+        // Twenty coin flips: both directions turn up.
+        Assert.Contains(questions, q => q.Direction == QuestionDirection.EnToNative);
+        Assert.Contains(questions, q => q.Direction == QuestionDirection.NativeToEn);
+    }
+
+    [Fact]
+    public async Task StartStreak_mixes_new_words_with_words_already_in_progress()
+    {
+        await using var db = await ArrangeAsync();
+
+        for (long id = 1; id <= 6; id++)
+        {
+            db.WordProgresses.Add(new WordProgress { UserId = UserId, WordPairId = id, Box = 2, DueAt = Now.AddDays(id) });
+        }
+
+        await db.SaveChangesAsync();
+
+        var training = (await Service(db).StartStreakAsync(UserId, TestWords.Uk, Now))!;
+
+        var asked = await db.TrainingQuestions
+            .Where(q => q.TrainingId == training.Id).Select(q => q.WordPairId).Distinct().ToListAsync();
+        Assert.Equal(TrainingMode.Streak, training.Mode);
+        Assert.Equal(StreakBatchService.Size, asked.Count);
+        Assert.Equal(5, asked.Count(id => id <= 6));
+        Assert.DoesNotContain(6L, asked);
     }
 
     [Fact]

@@ -5,10 +5,3 @@
   text-align: center;
   padding: 24px 0;
 }
-
-.streak-choices {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}

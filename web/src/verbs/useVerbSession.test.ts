@@ -246,35 +246,6 @@ describe('useVerbSession, ordinary training', () => {
     expect(result.current.error).toBeNull()
   })
 
-  it('autoStart begins the drill with the saved word count, once', async () => {
-    apiMock.getVerbSession.mockResolvedValue(batch([verb('a'), verb('b'), verb('c')]))
-    const phases = new Set<string>()
-    const result = await renderHook(() => {
-      const session = useVerbSession(BatchQuery, undefined, 2, undefined, true)
-      phases.add(session.phase)
-
-      return session
-    })
-    await flush()
-
-    expect(result.current.phase).toBe('drill')
-    expect(phases.has('start')).toBe(false)
-    expect(result.current.words).toBe(2)
-    expect(apiMock.setVerbsWordCount).not.toHaveBeenCalled()
-
-    for (let i = 0; i < PassStreak * 2; i++) {
-      await act(async () => result.current.answer(right(result)))
-    }
-
-    await flush()
-    expect(result.current.phase).toBe('done')
-
-    // "Next words" is the learner's own choice again: the start screen, as usual.
-    await act(async () => result.current.nextWords())
-    await flush()
-    expect(result.current.phase).toBe('start')
-  })
-
   /// Review focus 3: the next window is computed from what the server has recorded.
   it('drains the outbox before asking for the next words', async () => {
     const result = await arrange([verb('a')])

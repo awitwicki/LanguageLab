@@ -134,13 +134,13 @@ public class TrainingSessionService
     }
 
     /// <summary>
-    /// The daily streak's exercise: a batch of new words drawn across books (see
-    /// <see cref="StreakBatchService"/>), or the global review when there are no new ones.
-    /// Null when there is nothing to ask at all.
+    /// The daily streak's exercise: new words drawn across books mixed with words already in
+    /// progress (see <see cref="StreakBatchService"/>), asked in both directions; or the global
+    /// review when there are no new ones. Null when there is nothing to ask at all.
     /// </summary>
     public async Task<Training?> StartStreakAsync(long userId, string language, DateTime nowUtc)
     {
-        var words = await _streakBatch.PickAsync(userId, language, WordSelectionService.NewBatchSize);
+        var words = await _streakBatch.PickAsync(userId, language);
 
         if (words.Count == 0)
         {
@@ -152,7 +152,7 @@ public class TrainingSessionService
 
         return await CreateTrainingAsync(
             userId, null, null, TrainingMode.Streak, language, words, NewBatchRepeats, pool,
-            DirectionPolicy.EnToNative, nowUtc);
+            DirectionPolicy.Random, nowUtc);
     }
 
     /// <summary>The failed words drilled again, in the language the previous session was built in.</summary>
@@ -184,13 +184,14 @@ public class TrainingSessionService
         var pool = await _selection.GetDistractorPoolAsync(
             userId, previous.Language, previous.DictionaryId, WordSelectionService.DistractorPoolSize, _rng);
 
-        // A retried streak batch has no dictionary to reopen either, so it stays one.
-        var mode = previous.Mode == TrainingMode.Streak ? TrainingMode.Streak : TrainingMode.NewBatch;
+        // A retried streak batch has no dictionary to reopen either, so it stays one — and keeps
+        // asking in both directions.
+        var streak = previous.Mode == TrainingMode.Streak;
 
         return await CreateTrainingAsync(
-            userId, previous.DictionaryId, previous.ChapterId, mode, previous.Language, words,
-            NewBatchRepeats, pool,
-            DirectionPolicy.EnToNative, nowUtc);
+            userId, previous.DictionaryId, previous.ChapterId, streak ? TrainingMode.Streak : TrainingMode.NewBatch,
+            previous.Language, words, NewBatchRepeats, pool,
+            streak ? DirectionPolicy.Random : DirectionPolicy.EnToNative, nowUtc);
     }
 
     /// <summary>

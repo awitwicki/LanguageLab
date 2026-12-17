@@ -240,7 +240,12 @@ Day D (local)                              Day D+1
 `StreakDay` holds one `Done` or `Paused` row per day; a missed day has none, and the current run is
 computed from the rows (`StreakRun`), never stored.
 
-**The streak's exercise** (`StreakBatchService`, `TrainingMode.Streak`) is 5 new words: the
-learner's personal words first, then words from any visible book, each group most recently marked
-"don't know" first. With no new words it is the global review. A streak session has no dictionary,
-so the home screen's "Repeat" list leaves it out.
+**The streak's exercise** (`StreakBatchService`, `TrainingMode.Streak`) is 10 words, each asked
+twice in a random direction (English → the learner's language, or back): 5 new ones and 5 already
+in progress, either half filling the places the other cannot. The new words are the learner's
+personal words first, then words from any visible book, each group most recently marked "don't
+know" first. The old ones are the words in progress closest to their review, overdue first and due
+or not — so what was learned on earlier days keeps coming back however long the queue of new words
+is; they are graded like any other answer, an early right one moving the word up a box. With no new
+words it is the global review. A streak session has no dictionary, so the home screen's "Repeat"
+list leaves it out. The streak's button starts this exercise directly: there is nothing to choose.

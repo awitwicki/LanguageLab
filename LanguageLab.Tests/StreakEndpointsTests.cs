@@ -138,7 +138,6 @@ public class StreakEndpointsTests
         Assert.Equal(0, streak.GetProperty("currentRun").GetInt32());
         Assert.Equal(0, streak.GetProperty("bestRun").GetInt32());
         Assert.False(streak.GetProperty("wordsAvailable").GetBoolean());
-        Assert.True(streak.GetProperty("verbsAvailable").GetBoolean());
     }
 
     [Fact]
@@ -177,7 +176,8 @@ public class StreakEndpointsTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var started = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("streak", started.GetProperty("mode").GetString());
-        Assert.Equal(5, started.GetProperty("words").GetArrayLength());
+        // All six seeded words are new, and nothing is in progress to share the batch with.
+        Assert.Equal(6, started.GetProperty("words").GetArrayLength());
     }
 
     [Theory]

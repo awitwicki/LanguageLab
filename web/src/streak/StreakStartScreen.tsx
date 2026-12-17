@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type DrillQuery, type Streak, type TrainingStarted } from '../api/client'
+import { api, type Streak, type TrainingStarted } from '../api/client'
 import './StreakStartScreen.css'
 
 interface Props {
-  onStartWords: (started: TrainingStarted) => void
-  onStartVerbs: (query: DrillQuery, title: string) => void
+  onStart: (started: TrainingStarted) => void
   onBack: () => void
 }
 
-type Exercise = 'words' | 'verbs'
-
 /**
- * Where the streak's button leads, from the bot or the home card: words or irregular verbs, and
- * straight into the exercise. With only one of them available there is nothing to choose, so it
- * starts by itself.
+ * Where the streak's button leads, from the bot or the home card: straight into today's word
+ * exercise. The screen itself is only seen while that loads, when there is nothing to learn, or
+ * when starting failed.
  */
-export function StreakStartScreen({ onStartWords, onStartVerbs, onBack }: Props) {
+export function StreakStartScreen({ onStart, onBack }: Props) {
   const [streak, setStreak] = useState<Streak | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,51 +45,39 @@ export function StreakStartScreen({ onStartWords, onStartVerbs, onBack }: Props)
     }
   }, [])
 
-  const start = useCallback(
-    async (exercise: Exercise) => {
-      setBusy(true)
-      setError(null)
+  const start = useCallback(async () => {
+    setBusy(true)
+    setError(null)
 
-      try {
-        if (exercise === 'words') {
-          const started = await api.startStreakSession()
+    try {
+      const started = await api.startStreakSession()
 
-          if (!mounted.current) return
+      if (!mounted.current) return
 
-          if (started) {
-            onStartWords(started)
-          } else {
-            // Nothing left after all — learned or removed since the screen loaded.
-            setStreak((s) => s && { ...s, wordsAvailable: false })
-          }
-        } else {
-          const { stages } = await api.getVerbsProgress()
-          // The first stage with something left; with all passed, the last one offers a free run.
-          const stage = stages.find((s) => s.passed < s.total) ?? stages[stages.length - 1]
-
-          if (mounted.current) onStartVerbs({ mode: 'batch', group: stage.group }, stage.title)
-        }
-      } catch (e) {
-        if (mounted.current) setError(String(e))
-      } finally {
-        if (mounted.current) setBusy(false)
+      if (started) {
+        onStart(started)
+      } else {
+        // Nothing left after all — learned or removed since the screen loaded.
+        setStreak((s) => s && { ...s, wordsAvailable: false })
       }
-    },
-    [onStartWords, onStartVerbs],
-  )
+    } catch (e) {
+      if (mounted.current) setError(String(e))
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }, [onStart])
 
-  const only: Exercise | null =
-    streak && streak.wordsAvailable !== streak.verbsAvailable ? (streak.wordsAvailable ? 'words' : 'verbs') : null
+  const available = streak?.wordsAvailable === true
 
   useEffect(() => {
-    if (only === null || startedItself.current) {
+    if (!available || startedItself.current) {
       return
     }
 
     startedItself.current = true
     // A tick later, so the effect itself sets no state.
-    void Promise.resolve().then(() => start(only))
-  }, [only, start])
+    void Promise.resolve().then(() => start())
+  }, [available, start])
 
   const subscribe = async () => {
     try {
@@ -103,7 +88,7 @@ export function StreakStartScreen({ onStartWords, onStartVerbs, onBack }: Props)
     }
   }
 
-  const paused = streak !== null && !streak.wordsAvailable && !streak.verbsAvailable
+  const paused = streak !== null && !streak.wordsAvailable
 
   return (
     <section className="streak-start">
@@ -120,19 +105,10 @@ export function StreakStartScreen({ onStartWords, onStartVerbs, onBack }: Props)
 
       {paused && <p>Your streak is paused — there is nothing to learn right now.</p>}
 
-      {streak && !paused && (
-        <div className="streak-choices">
-          {streak.wordsAvailable && (
-            <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={() => void start('words')}>
-              Learn words
-            </button>
-          )}
-          {streak.verbsAvailable && (
-            <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={() => void start('verbs')}>
-              Practise irregular verbs
-            </button>
-          )}
-        </div>
+      {available && (
+        <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={() => void start()}>
+          Learn words
+        </button>
       )}
 
       {(paused || error) && (

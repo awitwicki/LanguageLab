@@ -149,20 +149,40 @@ public class WordSelectionService
             .Select(p => p.WordPairId)
             .ToListAsync();
 
-        if (dueIds.Count == 0)
+        return await LoadInOrderAsync(dueIds, language);
+    }
+
+    /// <summary>
+    /// The words in progress that are closest to their review, overdue ones first — whether or not
+    /// they are due yet. The daily streak mixes these in with its new words, so yesterday's words
+    /// come back before the Leitner schedule alone would bring them.
+    /// </summary>
+    public async Task<IReadOnlyList<TranslatedWord>> GetSoonestDueWordsAsync(long userId, string language, int size)
+    {
+        var ids = await InProgressQuery(userId, language, dictionaryId: null, chapterIds: null)
+            .OrderBy(p => p.DueAt)
+            .ThenBy(p => p.WordPairId)
+            .Take(size)
+            .Select(p => p.WordPairId)
+            .ToListAsync();
+
+        return await LoadInOrderAsync(ids, language);
+    }
+
+    /// <summary>Loading by a set of ids loses their order — this restores it.</summary>
+    private async Task<IReadOnlyList<TranslatedWord>> LoadInOrderAsync(IReadOnlyList<long> ids, string language)
+    {
+        if (ids.Count == 0)
         {
             return [];
         }
 
         var words = await _dbContext.Words
-            .Where(w => dueIds.Contains(w.Id))
+            .Where(w => ids.Contains(w.Id))
             .Translated(language)
             .ToListAsync();
 
-        // The DueAt order is lost when the words are loaded — restore it.
-        return dueIds
-            .Select(id => words.First(w => w.Id == id))
-            .ToList();
+        return ids.Select(id => words.First(w => w.Id == id)).ToList();
     }
 
     /// <summary>

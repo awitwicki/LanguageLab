@@ -213,10 +213,10 @@ there is nothing to unstar).
 `/api/streak`:
 
 - `GET /` — `subscribed`, `currentRun`, `bestRun`, `yesterdayOpenUntilUtc`, the last 14 `days`
-  (`none | done | paused | missed | open`), `wordsAvailable`, `verbsAvailable`.
+  (`none | done | paused | missed | open`), `wordsAvailable`.
 - `PUT /subscription` — `{ subscribed }`, 204.
-- `POST /session` — starts the streak's word batch, or the global review when there are no new
-  words; 204 with nothing to ask.
+- `POST /session` — starts the streak's word batch (new words mixed with words in progress), or
+  the global review when there are no new words; 204 with nothing to ask.
 
 ### Home
 

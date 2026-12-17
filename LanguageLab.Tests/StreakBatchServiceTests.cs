@@ -53,7 +53,7 @@ public class StreakBatchServiceTests
     private static StreakBatchService Service(ApplicationDbContext db) => new(db, new WordSelectionService(db));
 
     private static async Task<long[]> PickAsync(ApplicationDbContext db, int size = 5) =>
-        (await Service(db).PickAsync(UserId, TestWords.Uk, size)).Select(w => w.Id).ToArray();
+        (await Service(db).PickNewAsync(UserId, TestWords.Uk, size)).Select(w => w.Id).ToArray();
 
     [Fact]
     public async Task Pick_takes_personal_words_before_shelved_book_words()
@@ -114,6 +114,82 @@ public class StreakBatchServiceTests
         await ShelveAsync(db, 1, 1, ownerId: Stranger, dictionaryId: null);
 
         Assert.Empty(await PickAsync(db));
+    }
+
+    /// <summary>Shelved words <paramref name="from"/>..<paramref name="to"/>, the lowest id shelved most recently.</summary>
+    private static async Task ShelveRangeAsync(ApplicationDbContext db, int from, int to)
+    {
+        for (var id = from; id <= to; id++)
+        {
+            await ShelveAsync(db, id, daysAgo: id);
+        }
+    }
+
+    /// <summary>Puts already shelved words in progress, the lowest id due soonest.</summary>
+    private static async Task StartLearningAsync(ApplicationDbContext db, int from, int to, int firstDueInDays)
+    {
+        for (var id = from; id <= to; id++)
+        {
+            db.WordProgresses.Add(new WordProgress
+            { UserId = UserId, WordPairId = id, Box = 1, DueAt = Now.AddDays(firstDueInDays + id - from) });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<long[]> PickBatchAsync(ApplicationDbContext db) =>
+        (await Service(db).PickAsync(UserId, TestWords.Uk)).Select(w => w.Id).ToArray();
+
+    [Fact]
+    public async Task Batch_is_half_new_words_and_half_words_in_progress_due_or_not()
+    {
+        await using var db = await ArrangeAsync();
+        await ShelveRangeAsync(db, 1, 20);
+        // 11 and 12 are overdue, the rest are still waiting for their day.
+        await StartLearningAsync(db, 11, 20, firstDueInDays: -2);
+
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 11, 12, 13, 14, 15 }, await PickBatchAsync(db));
+    }
+
+    [Fact]
+    public async Task Batch_fills_up_with_new_words_while_few_are_in_progress()
+    {
+        await using var db = await ArrangeAsync();
+        await ShelveRangeAsync(db, 1, 14);
+        await StartLearningAsync(db, 13, 14, firstDueInDays: 1);
+
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6, 7, 8, 13, 14 }, await PickBatchAsync(db));
+    }
+
+    [Fact]
+    public async Task Batch_fills_up_with_words_in_progress_when_new_ones_run_short()
+    {
+        await using var db = await ArrangeAsync();
+        await ShelveRangeAsync(db, 1, 12);
+        await StartLearningAsync(db, 3, 12, firstDueInDays: 1);
+
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, await PickBatchAsync(db));
+    }
+
+    [Fact]
+    public async Task Batch_leaves_out_learned_words()
+    {
+        await using var db = await ArrangeAsync();
+        await ShelveRangeAsync(db, 1, 2);
+        db.WordProgresses.Add(new WordProgress { UserId = UserId, WordPairId = 2, Box = 5, IsLearned = true });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(new long[] { 1 }, await PickBatchAsync(db));
+    }
+
+    [Fact]
+    public async Task Batch_is_empty_without_a_new_word()
+    {
+        await using var db = await ArrangeAsync();
+        await ShelveRangeAsync(db, 1, 3);
+        await StartLearningAsync(db, 1, 3, firstDueInDays: -1);
+
+        Assert.Empty(await PickBatchAsync(db));
     }
 
     [Fact]

@@ -20,7 +20,6 @@ function streak(today: StreakDayStatus = 'open', overrides: Partial<Streak> = {}
     yesterdayOpenUntilUtc: null,
     days,
     wordsAvailable: true,
-    verbsAvailable: true,
     ...overrides,
   }
 }
@@ -61,15 +60,15 @@ describe('StreakCard', () => {
     expect(card.button('Start exercise')).toBeNull()
   })
 
-  // A verbs round on a paused day still counts, so the way in stays while there is one.
-  it('keeps Start exercise on a paused day that still has something to start', async () => {
-    const card = await show(streak('paused', { wordsAvailable: false }))
+  // Words shelved after the day was recorded as paused can still be learned that day.
+  it('keeps Start exercise on a paused day that has words again', async () => {
+    const card = await show(streak('paused'))
 
     expect(card.button('Start exercise')).not.toBeNull()
   })
 
   it('hides Start exercise when there is nothing to start', async () => {
-    const card = await show(streak('paused', { wordsAvailable: false, verbsAvailable: false }))
+    const card = await show(streak('paused', { wordsAvailable: false }))
 
     expect(card.button('Start exercise')).toBeNull()
   })

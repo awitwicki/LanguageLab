@@ -356,7 +356,6 @@ export interface Streak {
   /** Oldest first, ending with the learner's today; day is yyyy-MM-dd. */
   days: { day: string; status: StreakDayStatus }[]
   wordsAvailable: boolean
-  verbsAvailable: boolean
 }
 
 export interface TrainingStarted {

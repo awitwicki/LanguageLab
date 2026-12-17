@@ -7,7 +7,7 @@ export function streakStatusLine(streak: Streak): string {
 
   if (today === 'done') return 'Done for today'
   if (yesterday === 'open') return 'Yesterday is still open — until 12:00'
-  if (today === 'paused' || (!streak.wordsAvailable && !streak.verbsAvailable)) return 'Paused — nothing to learn'
+  if (today === 'paused' || !streak.wordsAvailable) return 'Paused — nothing to learn'
 
   return 'Today is still open'
 }

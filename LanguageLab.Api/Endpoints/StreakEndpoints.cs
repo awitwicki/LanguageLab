@@ -4,15 +4,14 @@ using LanguageLab.Infrastructure.Database;
 
 namespace LanguageLab.Api.Endpoints;
 
-/// <summary>The streak as the SPA shows it, plus which exercises it could start right now.</summary>
+/// <summary>The streak as the SPA shows it, plus whether its exercise has anything to ask right now.</summary>
 public sealed record StreakResponse(
     bool Subscribed,
     int CurrentRun,
     int BestRun,
     DateTime? YesterdayOpenUntilUtc,
     IReadOnlyList<StreakDayEntry> Days,
-    bool WordsAvailable,
-    bool VerbsAvailable);
+    bool WordsAvailable);
 
 public sealed record StreakSubscriptionRequest(bool Subscribed);
 
@@ -33,8 +32,7 @@ public static class StreakEndpoints
 
             return Results.Ok(new StreakResponse(
                 view.Subscribed, view.CurrentRun, view.BestRun, view.YesterdayOpenUntilUtc, view.Days,
-                await batch.HasWordsToLearnAsync(userId, language?.Code, now),
-                IrregularVerbEndpoints.IsAvailableFor(language)));
+                await batch.HasWordsToLearnAsync(userId, language?.Code, now)));
         });
 
         group.MapPut("/subscription", async (

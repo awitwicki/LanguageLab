@@ -77,7 +77,7 @@ export function StreakCard({ onStart }: Props) {
   }
 
   const today = streak.days[streak.days.length - 1]?.status
-  const canStart = today !== 'done' && (streak.wordsAvailable || streak.verbsAvailable)
+  const canStart = today !== 'done' && streak.wordsAvailable
 
   return (
     <section className="streak-card" aria-label="Daily streak">

@@ -77,7 +77,7 @@ describe('App', () => {
       '/api/dictionaries': { status: 200, body: [] },
       '/api/streak': {
         status: 200,
-        body: { subscribed: true, days: [], wordsAvailable: false, verbsAvailable: false },
+        body: { subscribed: true, days: [], wordsAvailable: false },
       },
     })
 
