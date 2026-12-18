@@ -397,3 +397,134 @@ describe('TrainingScreen — summary', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('TrainingScreen — matching rounds', () => {
+  const startedThree: TrainingStarted = {
+    ...started,
+    words: [...started.words, { wordPairId: 3, word: 'gale', translation: 'буревій' }],
+    totalQuestions: 12,
+  }
+
+  const at = (answered: number): NextQuestion => ({ ...questionOne, answered, total: 12 })
+
+  async function openQuiz() {
+    const result = await render(screen({ started: startedThree }))
+    await press('Enter')
+    await flush()
+    return result
+  }
+
+  const tile = (container: HTMLElement, text: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>('.match-tile')].find((b) => b.textContent === text)!
+
+  async function matchAll(container: HTMLElement) {
+    for (const [word, translation] of [
+      ['abide', 'дотримуватися'],
+      ['silo', 'силос'],
+      ['gale', 'буревій'],
+    ]) {
+      await click(tile(container, word))
+      await click(tile(container, translation))
+    }
+    await flush()
+  }
+
+  /** Answers the question on screen (the right option) and moves on. */
+  async function answerAndNext(container: HTMLElement) {
+    await click([...container.querySelectorAll<HTMLButtonElement>('.option')][1])
+    await flush()
+    await click(buttons(container).find((b) => b.textContent?.includes('Next'))!)
+    await flush()
+  }
+
+  it('a session of three words opens its quiz on a matching round', async () => {
+    apiMock.nextQuestion.mockResolvedValue(at(0))
+    const { container } = await openQuiz()
+
+    expect(container.querySelector('.match-round')).not.toBeNull()
+    expect(container.querySelector('.quiz-card')).toBeNull()
+    expect(apiMock.answer).not.toHaveBeenCalled()
+  })
+
+  it('finishing the round brings up question 1, its counter untouched', async () => {
+    apiMock.nextQuestion.mockResolvedValue(at(0))
+    const { container } = await openQuiz()
+
+    await matchAll(container)
+
+    expect(container.querySelector('.match-round')).toBeNull()
+    expect(container.querySelector('.quiz-card')).not.toBeNull()
+    expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 1 of 12')
+    expect(apiMock.answer).not.toHaveBeenCalled()
+    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(1)
+  })
+
+  it('the next round comes after five answers, not before', async () => {
+    for (let i = 0; i <= 5; i++) apiMock.nextQuestion.mockResolvedValueOnce(at(i))
+    const { container } = await openQuiz()
+    await matchAll(container)
+
+    for (let answered = 1; answered <= 4; answered++) {
+      await answerAndNext(container)
+      expect(container.querySelector('.match-round')).toBeNull()
+    }
+
+    await answerAndNext(container)
+
+    expect(container.querySelector('.match-round')).not.toBeNull()
+  })
+
+  it('a two-word session has no round', async () => {
+    const { container } = await render(screen())
+    await press('Enter')
+    await flush()
+
+    expect(container.querySelector('.quiz-card')).not.toBeNull()
+    expect(container.querySelector('.match-round')).toBeNull()
+  })
+
+  it('digit keys and Enter do nothing during a round', async () => {
+    apiMock.nextQuestion.mockResolvedValue(at(0))
+    const { container } = await openQuiz()
+
+    await press('1')
+    await press('Enter')
+
+    expect(apiMock.answer).not.toHaveBeenCalled()
+    expect(container.querySelector('.match-round')).not.toBeNull()
+  })
+
+  it('no round comes before the summary', async () => {
+    for (let i = 0; i <= 4; i++) apiMock.nextQuestion.mockResolvedValueOnce(at(i))
+    apiMock.nextQuestion.mockResolvedValueOnce({ question: null, answered: 12, total: 12 })
+    const { container } = await openQuiz()
+    await matchAll(container)
+
+    for (let answered = 1; answered <= 4; answered++) {
+      await answerAndNext(container)
+    }
+    await answerAndNext(container)
+
+    expect(container.querySelector('.summary')).not.toBeNull()
+    expect(container.querySelector('.match-round')).toBeNull()
+  })
+
+  it('"Review mistakes" starts the new session with a round again', async () => {
+    for (let i = 0; i <= 4; i++) apiMock.nextQuestion.mockResolvedValueOnce(at(i))
+    apiMock.nextQuestion.mockResolvedValueOnce({ question: null, answered: 12, total: 12 })
+    apiMock.nextQuestion.mockResolvedValue(at(0))
+    apiMock.retry.mockResolvedValue(startedThree)
+    const { container } = await openQuiz()
+    await matchAll(container)
+    for (let answered = 1; answered <= 5; answered++) {
+      await answerAndNext(container)
+    }
+
+    await click(buttons(container).find((b) => b.textContent === 'Review mistakes')!)
+    await flush()
+    await press('Enter')
+    await flush()
+
+    expect(container.querySelector('.match-round')).not.toBeNull()
+  })
+})

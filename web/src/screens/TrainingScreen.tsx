@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type NextQuestion, type TrainingStarted, type TrainingSummary } from '../api/client'
+import { api, type BatchWord, type NextQuestion, type TrainingStarted, type TrainingSummary } from '../api/client'
 import { ProgressBar } from '../components/ProgressBar'
 import { formatDue, percentOf } from '../lib/format'
+import { MatchRound } from '../training/MatchRound'
+import { isMatchDue, pickMatchWords } from '../training/matchPlan'
 import './TrainingScreen.css'
 
 type Phase = 'cards' | 'quiz' | 'summary'
@@ -44,6 +46,11 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
   // The question after the one on screen, fetched as soon as the answer is recorded; null
   // once that fetch failed, so "Next" knows to ask the server itself.
   const pendingNext = useRef<Promise<NextQuestion | null> | null>(null)
+  // The warm-up: a matching round before the first question and after every fifth answer. It is
+  // drawn here from the session's own words and never reaches the server (see matchPlan.ts).
+  const [match, setMatch] = useState<{ words: BatchWord[]; at: number } | null>(null)
+  const lastRoundAt = useRef<number | null>(null)
+  const asked = useRef(new Set<number>())
 
   const question = next?.question ?? null
 
@@ -59,12 +66,19 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         return
       }
 
+      if (isMatchDue(n.answered, lastRoundAt.current)) {
+        lastRoundAt.current = n.answered
+        const picked = pickMatchWords(session.words, asked.current)
+        setMatch(picked.length > 0 ? { words: picked, at: n.answered } : null)
+      }
+
+      asked.current.add(n.question.wordPairId)
       setNext(n)
       setPickedId(null)
       setAnswer(null)
       setError(null)
     },
-    [session.trainingId],
+    [session.trainingId, session.words],
   )
 
   const loadNext = useCallback(async () => {
@@ -89,6 +103,9 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
     setSummary(null)
     setError(null)
     pendingNext.current = null
+    setMatch(null)
+    lastRoundAt.current = null
+    asked.current = new Set()
   }
 
   // Only switches the phase: the effect below fetches the first question — so "Start quiz"
@@ -234,6 +251,9 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
 
       if (phase === 'cards' && event.key === 'Enter') {
         startQuiz()
+      } else if (phase === 'quiz' && match !== null) {
+        // The question behind a round is not answerable yet.
+        handled = false
       } else if (phase === 'quiz' && event.key === 'Enter' && answer && !busy) {
         void goNext()
       } else if (phase === 'quiz' && !answer && !busy && event.key >= '1' && event.key <= '6') {
@@ -251,7 +271,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, question, answer, busy, startQuiz, goNext, pick])
+  }, [phase, question, answer, busy, match, startQuiz, goNext, pick])
 
   return (
     <>
@@ -288,7 +308,11 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         </section>
       )}
 
-      {phase === 'quiz' && next && question && (
+      {phase === 'quiz' && next && question && match && (
+        <MatchRound key={match.at} words={match.words} onDone={() => setMatch(null)} />
+      )}
+
+      {phase === 'quiz' && next && question && !match && (
         <>
           {notice && <p className="footnote quiz-notice">{notice}</p>}
 

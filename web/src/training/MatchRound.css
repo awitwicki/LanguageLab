@@ -1,0 +1,44 @@
+/* The same width as the quiz card it replaces. */
+.match-round {
+  display: grid;
+  gap: 16px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.match-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.match-col {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match-tile {
+  width: 100%;
+  min-height: 52px;
+  height: auto;
+  padding: 8px 12px;
+  white-space: normal;
+  /* A long word ("відповідальність") has no break point in a ~135px column on a phone. */
+  overflow-wrap: anywhere;
+  font-size: var(--fs-headline);
+}
+
+.match-tile.is-selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* The same look as a wrong quiz option (TrainingScreen.css). The :not(:disabled) lifts it over
+   .btn-secondary:hover, which would otherwise hide the tint on the tile under the pointer. */
+.match-tile.is-wrong:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
+}

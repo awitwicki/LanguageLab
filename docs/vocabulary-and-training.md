@@ -212,6 +212,13 @@ missing.
 A batch is the scope's most frequent learnable words, by chapter or book frequency, and is
 deterministic. The web app shows a preview and passes `wordPairIds` explicitly.
 
+**Matching rounds.** A word exercise of three or more words (a new batch, a review, the streak's
+exercise, a retry) opens its quiz with a warm-up and repeats it after every fifth answered
+question: up to five word/translation pairs to match, words the session has not asked about yet
+first (`web/src/training/matchPlan.ts`, `MatchRound.tsx`). The SPA draws it from
+`TrainingStarted.words`; it never reaches the server and changes no grading, counter, summary or
+streak. A page reload restarts the count to the next round.
+
 Per-scope Leitner progress lives in `LearningProgressService`; the endpoints that expose it are
 listed in [architecture.md](architecture.md#training).
 
