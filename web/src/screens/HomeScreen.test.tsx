@@ -168,13 +168,13 @@ describe('HomeScreen', () => {
     expect(container.querySelector('.boxes')).toBeNull()
   })
 
-  it('"Review" next to the due-today tile starts a review across every book and hands it back', async () => {
+  it('"Review" under the tiles starts a review across every book and hands it back', async () => {
     respond({ status: 200, body: active }, { status: 201, body: reviewStarted })
     const onReview = vi.fn()
 
     const { container } = await render(home({ onReview }))
     await flush()
-    await click(buttons(container).find((b) => b.textContent === 'Review')!)
+    await click(buttons(container).find((b) => b.textContent === 'Review 7 words')!)
     await flush()
 
     // No body: the server reviews everything due, not one book's share.
@@ -188,7 +188,7 @@ describe('HomeScreen', () => {
     const { container } = await render(home())
     await flush()
 
-    expect(buttons(container).find((b) => b.textContent === 'Review')).toBeUndefined()
+    expect(buttons(container).find((b) => b.textContent?.startsWith('Review '))).toBeUndefined()
   })
 
   it('a review with no words (204) → a notice, onReview not called', async () => {
@@ -197,7 +197,7 @@ describe('HomeScreen', () => {
 
     const { container } = await render(home({ onReview }))
     await flush()
-    await click(buttons(container).find((b) => b.textContent === 'Review')!)
+    await click(buttons(container).find((b) => b.textContent === 'Review 7 words')!)
     await flush()
 
     expect(container.textContent).toContain('Nothing to review today.')

@@ -139,18 +139,28 @@
 
 .streak-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
+/* A rare action: a quiet grey caption beside the status, not the card's loudest blue. */
 .streak-off {
-  justify-self: end;
+  margin-right: -10px;
+  color: var(--text-2);
+}
+
+.streak-go {
+  justify-self: start;
 }
 
 @media (max-width: 480px) {
   .streak-card {
     padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .streak-go {
+    justify-self: stretch;
   }
 }

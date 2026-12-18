@@ -97,18 +97,24 @@ export function StreakCard({ onStart }: Props) {
 
       <div className="streak-foot">
         <p className="streak-status">{streakStatusLine(streak)}</p>
-        {canStart && (
-          <button type="button" className="btn btn-primary" onClick={onStart}>
-            Start exercise
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn btn-quiet streak-off"
+          aria-label="Turn streak off"
+          disabled={busy}
+          onClick={() => void setSubscribed(false)}
+        >
+          Turn off
+        </button>
       </div>
 
-      {notice && <p className="error">{notice}</p>}
+      {canStart && (
+        <button type="button" className="btn btn-primary streak-go" onClick={onStart}>
+          Start exercise
+        </button>
+      )}
 
-      <button type="button" className="btn btn-quiet streak-off" disabled={busy} onClick={() => void setSubscribed(false)}>
-        Turn streak off
-      </button>
+      {notice && <p className="error">{notice}</p>}
     </section>
   )
 }

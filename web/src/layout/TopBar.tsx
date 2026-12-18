@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { CurrentUser } from '../api/client'
 import { appVersion } from '../lib/version'
 import { AccountMenu } from './AccountMenu'
@@ -28,6 +29,16 @@ export function TopBar({
   onSignOut,
   onDeleteAccount,
 }: Props) {
+  const tabsRef = useRef<HTMLElement>(null)
+
+  // On a phone the strip scrolls: bring the current mode into view, e.g. after a reload on Grammar.
+  useEffect(() => {
+    const current = tabsRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
+
+    // jsdom has no scrollIntoView.
+    current?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [mode])
+
   return (
     <header className="topbar">
       <button type="button" className="brand" onClick={onHome}>
@@ -40,7 +51,7 @@ export function TopBar({
         </span>
       </button>
 
-      <nav className="mode-tabs" aria-label="Mode">
+      <nav ref={tabsRef} className="mode-tabs" aria-label="Mode">
         {visibleModes(user.language).map((entry) => (
           <button
             key={entry.mode}

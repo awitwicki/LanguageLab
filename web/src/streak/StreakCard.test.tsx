@@ -84,7 +84,7 @@ describe('StreakCard', () => {
   it('Turn streak off unsubscribes and shows the compact card', async () => {
     const card = await show(streak(), streak('none', { subscribed: false }))
 
-    await click(card.button('Turn streak off')!)
+    await click(card.button('Turn off')!)
     await flush()
 
     expect(apiMock.setStreakSubscription).toHaveBeenCalledWith(false)
@@ -106,7 +106,7 @@ describe('StreakCard', () => {
     apiMock.setStreakSubscription.mockRejectedValue(new Error('offline'))
     const card = await show(streak())
 
-    await click(card.button('Turn streak off')!)
+    await click(card.button('Turn off')!)
     await flush()
 
     expect(card.container.textContent).toContain('offline')

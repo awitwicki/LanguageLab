@@ -66,19 +66,41 @@
   .topbar {
     height: auto;
     flex-wrap: wrap;
-    row-gap: 8px;
-    padding: calc(8px + var(--safe-top)) 16px 8px;
+    row-gap: 0;
+    padding: calc(8px + var(--safe-top)) 16px 0;
   }
 
+  /* An underlined strip instead of the segmented pill: five modes do not fit 328px, and a word
+     running off the edge reads as "there is more", where a clipped pill reads as a bug. It
+     bleeds to the screen edges; the scrollbar is hidden, the strip itself still scrolls. */
   .mode-tabs {
     order: 1;
-    width: 100%;
+    width: calc(100% + 32px);
+    margin: 4px -16px 0;
+    padding: 0 16px;
+    gap: 22px;
+    border-radius: 0;
+    background: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mode-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .mode-tab {
-    flex: 1;
-    padding: 6px 8px;
-    font-size: var(--fs-footnote);
+    flex: none;
+    padding: 8px 0 10px;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    font-size: var(--fs-body);
+  }
+
+  .mode-tab[aria-current='page'] {
+    background: none;
+    box-shadow: none;
+    border-bottom-color: var(--accent);
   }
 }
 

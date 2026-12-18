@@ -59,12 +59,23 @@
   min-width: 0;
 }
 
-/* The value and, on the due tile, the review button that acts on it. */
-.stat-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* dd keeps a browser margin the reset leaves alone. */
+.stat-value {
   margin: 0;
+}
+
+/* The action on the due tile's number, a row of its own so the card never has to fit both. */
+.review-due {
+  justify-self: start;
+}
+
+@media (max-width: 800px) {
+  .review-due {
+    justify-self: stretch;
+    height: 44px;
+    font-size: var(--fs-headline);
+    border-radius: var(--r-lg);
+  }
 }
 
 /* Two ways back into unfinished work — the same card as the stats, a list per kind. */
@@ -107,4 +118,18 @@
 
 .starred-book h3 {
   color: var(--text-2);
+}
+
+/* Phones: the cards sit 16px from the edge, like the top bar and the picker above them. */
+@media (max-width: 800px) {
+  .welcome {
+    padding-top: 0;
+  }
+
+  .learning-stats,
+  .recent-activity,
+  .starred-chapters {
+    padding: 16px;
+    margin-bottom: 16px;
+  }
 }

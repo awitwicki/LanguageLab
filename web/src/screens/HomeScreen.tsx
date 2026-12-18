@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import {
   api,
   type ChapterView,
@@ -232,18 +232,14 @@ export function HomeScreen({
               <dl className="stat-tiles">
                 <StatTile label="In progress" value={inProgress} />
                 <StatTile label="Learned" value={stats.learned} />
-                <StatTile
-                  label="Due today"
-                  value={stats.due}
-                  action={
-                    stats.due > 0 && (
-                      <button type="button" className="btn btn-primary" disabled={reviewBusy} onClick={() => void startReview()}>
-                        Review
-                      </button>
-                    )
-                  }
-                />
+                <StatTile label="Due today" value={stats.due} />
               </dl>
+
+              {stats.due > 0 && (
+                <button type="button" className="btn btn-primary review-due" disabled={reviewBusy} onClick={() => void startReview()}>
+                  Review {wordsLabel(stats.due)}
+                </button>
+              )}
 
               {reviewNotice && <p className="footnote">{reviewNotice}</p>}
 
@@ -423,14 +419,11 @@ function groupByBook(starred: StarredChapter[]): StarredBook[] {
   return books
 }
 
-function StatTile({ label, value, action }: { label: string; value: number; action?: ReactNode }) {
+function StatTile({ label, value }: { label: string; value: number }) {
   return (
     <div className="stat-tile">
       <dt className="stat-label footnote">{label}</dt>
-      <dd className="stat-row">
-        <span className="stat-value title num">{formatInt(value)}</span>
-        {action}
-      </dd>
+      <dd className="stat-value title num">{formatInt(value)}</dd>
     </div>
   )
 }
