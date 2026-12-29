@@ -15,6 +15,13 @@ const apiMock = vi.hoisted(() => ({
 
 vi.mock('../api/client', () => ({ api: apiMock }))
 
+const playAnswerSound = vi.hoisted(() => vi.fn())
+
+vi.mock('../training/answerSound', async (original) => ({
+  ...(await original<typeof import('../training/answerSound')>()),
+  playAnswerSound,
+}))
+
 const started: TrainingStarted = {
   trainingId: 5,
   mode: 'newBatch',
@@ -173,6 +180,32 @@ describe('TrainingScreen — quiz', () => {
     expect(apiMock.nextQuestion).toHaveBeenCalledTimes(2)
     expect(container.querySelector('.quiz-prompt')?.textContent).toBe('silo')
     expect(container.querySelector('.quiz-result')).toBeNull()
+  })
+
+  it('each answer plays its sound once', async () => {
+    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
+    await openQuiz()
+
+    await press('1') // силос — wrong
+    await press('2') // already answered
+    await flush()
+    expect(playAnswerSound.mock.calls).toEqual([[false]])
+
+    await press('Enter')
+    await flush()
+    await press('1') // силос — right for "silo"
+    expect(playAnswerSound.mock.calls).toEqual([[false], [true]])
+  })
+
+  it('the speaker in the corner toggles between mute and unmute', async () => {
+    const { container } = await openQuiz()
+    const toggle = container.querySelector<HTMLButtonElement>('.sound-toggle')!
+
+    expect(toggle.getAttribute('aria-label')).toBe('Mute sound')
+    await click(toggle)
+    expect(toggle.getAttribute('aria-label')).toBe('Turn sound on')
+    await click(toggle)
+    expect(toggle.getAttribute('aria-label')).toBe('Mute sound')
   })
 
   it('a right answer shows "Correct"', async () => {
@@ -452,6 +485,7 @@ describe('TrainingScreen — matching rounds', () => {
 
     await matchAll(container)
 
+    expect(playAnswerSound.mock.calls).toEqual([[true], [true], [true]])
     expect(container.querySelector('.match-round')).toBeNull()
     expect(container.querySelector('.quiz-card')).not.toBeNull()
     expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 1 of 12')

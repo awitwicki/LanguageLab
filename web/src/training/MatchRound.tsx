@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { BatchWord } from '../api/client'
+import { playAnswerSound } from './answerSound'
 import { shuffled } from './matchPlan'
 import './MatchRound.css'
 
@@ -44,7 +45,10 @@ export function MatchRound({ words, onDone }: Props) {
 
     const translationOf = (wordPairId: number) => words.find((w) => w.wordPairId === wordPairId)?.translation
 
-    if (translationOf(next.left) === translationOf(next.right)) {
+    const isPair = translationOf(next.left) === translationOf(next.right)
+    playAnswerSound(isPair)
+
+    if (isPair) {
       setMatched({ left: new Set(matched.left).add(next.left), right: new Set(matched.right).add(next.right) })
     } else {
       setWrong({ left: next.left, right: next.right })

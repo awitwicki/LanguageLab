@@ -219,6 +219,10 @@ first (`web/src/training/matchPlan.ts`, `MatchRound.tsx`). The SPA draws it from
 `TrainingStarted.words`; it never reaches the server and changes no grading, counter, summary or
 streak. A page reload restarts the count to the next round.
 
+**Answer sounds.** Every answer and every tried pair in a word exercise plays a short quiet tone,
+synthesized with Web Audio (`web/src/training/answerSound.ts`, no audio files). The speaker in the
+quiz's top corner (`SoundToggle.tsx`) mutes it; the choice is kept in `localStorage`, per device.
+
 Per-scope Leitner progress lives in `LearningProgressService`; the endpoints that expose it are
 listed in [architecture.md](architecture.md#training).
 

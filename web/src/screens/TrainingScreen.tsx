@@ -3,6 +3,8 @@ import { api, type BatchWord, type NextQuestion, type TrainingStarted, type Trai
 import { ProgressBar } from '../components/ProgressBar'
 import { formatDue, percentOf } from '../lib/format'
 import { MatchRound } from '../training/MatchRound'
+import { SoundToggle } from '../training/SoundToggle'
+import { playAnswerSound } from '../training/answerSound'
 import { isMatchDue, pickMatchWords } from '../training/matchPlan'
 import './TrainingScreen.css'
 
@@ -140,6 +142,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
       // click and the colour is exactly the delay a learner feels on a slow link.
       setNotice(null)
       setPickedId(wordPairId)
+      playAnswerSound(wordPairId === question.wordPairId)
       setAnswer({
         isCorrect: wordPairId === question.wordPairId,
         word: enToNative ? question.prompt : correctLabel,
@@ -279,6 +282,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         <button type="button" className="btn btn-quiet" onClick={onBack}>
           ‹ {backLabel}
         </button>
+        {phase === 'quiz' && <SoundToggle />}
       </div>
 
       {error && <p className="error">{error}</p>}
