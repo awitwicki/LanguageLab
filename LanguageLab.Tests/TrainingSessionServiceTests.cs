@@ -901,6 +901,31 @@ public class TrainingSessionServiceTests
     }
 
     [Fact]
+    public async Task GetQueue_ReturnsEveryUnansweredQuestionInTheOrderNextWouldAskThem()
+    {
+        await using var db = await ArrangeAsync();
+        var service = Service(db);
+        var training = (await service.StartNewBatchAsync(UserId, TestWords.Uk, DictionaryId, Now))!;
+
+        var queue = await service.GetQueueAsync(training.Id);
+
+        Assert.Equal(10, queue.Count);
+
+        foreach (var queued in queue)
+        {
+            var view = await service.GetNextQuestionViewAsync(training.Id);
+
+            Assert.Equal(view.Question!.Id, queued.Question.Id);
+            Assert.Equal(view.Target, queued.Target);
+            Assert.Equal(view.Options, queued.Options);
+
+            await service.AnswerAsync(queued.Question.Id, queued.Question.WordPairId, Now);
+        }
+
+        Assert.Empty(await service.GetQueueAsync(training.Id));
+    }
+
+    [Fact]
     public async Task GetBatchWords_ReturnsEachWordOnceInAlphabeticalOrder()
     {
         await using var db = await ArrangeAsync();

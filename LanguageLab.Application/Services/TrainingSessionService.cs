@@ -47,6 +47,9 @@ public sealed record QuestionView(
     int Answered,
     int Total);
 
+/// <summary>One queued question ready to show: the asked word and the options in OptionIds order.</summary>
+public sealed record QueuedQuestion(TrainingQuestion Question, TranslatedWord Target, IReadOnlyList<TranslatedWord> Options);
+
 /// <summary>
 /// The life cycle of one session: building the question queue, taking answers and the final
 /// Leitner grading. The queue is generated up front and lives in the DB, so the bot could be
@@ -234,9 +237,46 @@ public class TrainingSessionService
         _dbContext.Trainings.Where(t => t.Id == trainingId).Select(t => t.Language).FirstAsync();
 
     /// <summary>
+    /// Every unanswered question in queue order: the client takes the whole exercise at the start,
+    /// so moving between questions never waits for the network.
+    /// </summary>
+    public async Task<IReadOnlyList<QueuedQuestion>> GetQueueAsync(long trainingId)
+    {
+        var questions = await _dbContext.TrainingQuestions
+            .Where(q => q.TrainingId == trainingId && q.IsCorrect == null)
+            .OrderBy(q => q.Order)
+            .ToListAsync();
+
+        return await RenderAsync(trainingId, questions);
+    }
+
+    /// <summary>
     /// OptionIds is a plain array with no foreign key: a word may have vanished after the queue
     /// was generated. Missing ids are skipped, and the correct answer is put back if it is gone.
     /// </summary>
+    private async Task<IReadOnlyList<QueuedQuestion>> RenderAsync(long trainingId, IReadOnlyList<TrainingQuestion> questions)
+    {
+        var language = await LanguageOfAsync(trainingId);
+        var ids = questions.SelectMany(q => q.OptionIds.Append(q.WordPairId)).Distinct().ToList();
+        var found = await _dbContext.Words
+            .Where(w => ids.Contains(w.Id))
+            .Translated(language)
+            .ToDictionaryAsync(w => w.Id);
+
+        return questions.Select(question =>
+        {
+            var target = found[question.WordPairId];
+            var options = question.OptionIds.Where(found.ContainsKey).Select(id => found[id]).ToList();
+
+            if (options.All(w => w.Id != target.Id))
+            {
+                options.Insert(0, target);
+            }
+
+            return new QueuedQuestion(question, target, options);
+        }).ToList();
+    }
+
     public async Task<QuestionView> GetNextQuestionViewAsync(long trainingId)
     {
         var total = await _dbContext.TrainingQuestions.CountAsync(q => q.TrainingId == trainingId);
@@ -249,22 +289,9 @@ public class TrainingSessionService
             return new QuestionView(null, null, [], answered, total);
         }
 
-        var language = await LanguageOfAsync(trainingId);
-        var ids = question.OptionIds.Append(question.WordPairId).Distinct().ToList();
-        var found = await _dbContext.Words.Where(w => ids.Contains(w.Id)).Translated(language).ToListAsync();
-        var target = found.First(w => w.Id == question.WordPairId);
+        var rendered = (await RenderAsync(trainingId, [question])).Single();
 
-        var options = question.OptionIds
-            .Select(id => found.FirstOrDefault(w => w.Id == id))
-            .OfType<TranslatedWord>()
-            .ToList();
-
-        if (options.All(w => w.Id != target.Id))
-        {
-            options.Insert(0, target);
-        }
-
-        return new QuestionView(question, target, options, answered, total);
+        return new QuestionView(question, rendered.Target, rendered.Options, answered, total);
     }
 
     public async Task<AnswerOutcome?> AnswerAsync(long questionId, long pickedWordPairId, DateTime nowUtc)

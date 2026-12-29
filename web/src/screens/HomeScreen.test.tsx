@@ -31,7 +31,7 @@ const untouched: TrainingStats = {
   correct: 0,
   wrong: 0,
 }
-const reviewStarted: TrainingStarted = { trainingId: 9, mode: 'review', words: [], totalQuestions: 12 }
+const reviewStarted: TrainingStarted = { trainingId: 9, mode: 'review', words: [], questions: [] }
 
 const holston: ChapterView = {
   id: 11,

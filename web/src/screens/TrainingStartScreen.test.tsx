@@ -9,7 +9,7 @@ const apiMock = vi.hoisted(() => ({ startNewBatch: vi.fn(), previewBatch: vi.fn(
 
 vi.mock('../api/client', () => ({ api: apiMock }))
 
-const started: TrainingStarted = { trainingId: 5, mode: 'newBatch', words: [], totalQuestions: 20 }
+const started: TrainingStarted = { trainingId: 5, mode: 'newBatch', words: [], questions: [] }
 
 const candidate = (i: number): BatchCandidate => ({
   wordPairId: 100 + i,

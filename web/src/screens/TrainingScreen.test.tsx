@@ -1,11 +1,10 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NextQuestion, TrainingStarted, TrainingSummary } from '../api/client'
+import type { QuestionDto, TrainingStarted, TrainingSummary } from '../api/client'
 import { click, flush, render } from '../test/render'
 import { TrainingScreen } from './TrainingScreen'
 
 const apiMock = vi.hoisted(() => ({
-  nextQuestion: vi.fn(),
   answer: vi.fn(),
   markKnown: vi.fn(),
   finish: vi.fn(),
@@ -22,6 +21,20 @@ vi.mock('../training/answerSound', async (original) => ({
   playAnswerSound,
 }))
 
+const questionOne: QuestionDto = {
+  id: 100,
+  wordPairId: 1,
+  direction: 'enToNative',
+  prompt: 'abide',
+  options: [
+    { wordPairId: 2, label: 'силос' },
+    { wordPairId: 1, label: 'дотримуватися' },
+    { wordPairId: 3, label: 'зненацька' },
+  ],
+}
+
+const questionTwo: QuestionDto = { ...questionOne, id: 101, wordPairId: 2, prompt: 'silo' }
+
 const started: TrainingStarted = {
   trainingId: 5,
   mode: 'newBatch',
@@ -29,32 +42,8 @@ const started: TrainingStarted = {
     { wordPairId: 1, word: 'abide', translation: 'дотримуватися' },
     { wordPairId: 2, word: 'silo', translation: 'силос' },
   ],
-  totalQuestions: 4,
+  questions: [questionOne, questionTwo, { ...questionOne, id: 102 }, { ...questionTwo, id: 103 }],
 }
-
-const questionOne: NextQuestion = {
-  question: {
-    id: 100,
-    wordPairId: 1,
-    direction: 'enToNative',
-    prompt: 'abide',
-    options: [
-      { wordPairId: 2, label: 'силос' },
-      { wordPairId: 1, label: 'дотримуватися' },
-      { wordPairId: 3, label: 'зненацька' },
-    ],
-  },
-  answered: 0,
-  total: 4,
-}
-
-const questionTwo: NextQuestion = {
-  question: { ...questionOne.question!, id: 101, wordPairId: 2, prompt: 'silo' },
-  answered: 1,
-  total: 4,
-}
-
-const exhausted: NextQuestion = { question: null, answered: 4, total: 4 }
 
 const summary: TrainingSummary = {
   correct: 3,
@@ -94,25 +83,22 @@ function press(key: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  apiMock.nextQuestion.mockResolvedValue(questionOne)
   apiMock.answer.mockResolvedValue({ isCorrect: false, correctWordPairId: 1, word: 'abide', translation: 'дотримуватися' })
   apiMock.markKnown.mockResolvedValue({ word: 'abide' })
   apiMock.finish.mockResolvedValue(summary)
 })
 
 describe('TrainingScreen — cards', () => {
-  it('a new batch starts with cards; "Start quiz" fetches the first question', async () => {
+  it('a new batch starts with cards; "Start quiz" shows the first question', async () => {
     const { container } = await render(screen())
 
     expect(container.textContent).toContain('New words')
     expect(container.textContent).toContain('abide')
     expect(container.textContent).toContain('дотримуватися')
-    expect(apiMock.nextQuestion).not.toHaveBeenCalled()
 
     await click(buttons(container).find((b) => b.textContent?.includes('Start quiz'))!)
     await flush()
 
-    expect(apiMock.nextQuestion).toHaveBeenCalledWith(5)
     expect(container.querySelector('.quiz-prompt')?.textContent).toBe('abide')
   })
 
@@ -132,20 +118,18 @@ describe('TrainingScreen — cards', () => {
     expect(container.textContent).not.toContain('New words')
     expect(container.textContent).toContain('abide')
     expect(container.textContent).toContain('дотримуватися')
-    expect(apiMock.nextQuestion).not.toHaveBeenCalled()
 
     await press('Enter')
     await flush()
 
-    expect(apiMock.nextQuestion).toHaveBeenCalledWith(5)
     expect(container.querySelector('.quiz-prompt')?.textContent).toBe('abide')
   })
 })
 
 describe('TrainingScreen — quiz', () => {
   // A review opens on its word list too, so the quiz is one Enter away.
-  async function openQuiz() {
-    const result = await render(screen({ started: { ...started, mode: 'review' }, batchSize: null }))
+  async function openQuiz(questions = started.questions) {
+    const result = await render(screen({ started: { ...started, mode: 'review', questions }, batchSize: null }))
     await press('Enter')
     await flush()
     return result
@@ -160,8 +144,7 @@ describe('TrainingScreen — quiz', () => {
     expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 1 of 4')
   })
 
-  it('a wrong answer: highlight, a line with the right translation, "Next" fetches the next one', async () => {
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
+  it('a wrong answer: highlight, a line with the right translation, "Next" shows the next one', async () => {
     const { container } = await openQuiz()
 
     const options = [...container.querySelectorAll<HTMLButtonElement>('.option')]
@@ -177,13 +160,12 @@ describe('TrainingScreen — quiz', () => {
     await click(buttons(container).find((b) => b.textContent?.includes('Next'))!)
     await flush()
 
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(2)
     expect(container.querySelector('.quiz-prompt')?.textContent).toBe('silo')
+    expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 2 of 4')
     expect(container.querySelector('.quiz-result')).toBeNull()
   })
 
   it('each answer plays its sound once', async () => {
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
     await openQuiz()
 
     await press('1') // силос — wrong
@@ -217,41 +199,34 @@ describe('TrainingScreen — quiz', () => {
     expect(container.querySelector('.quiz-result')?.textContent).toBe('Correct')
   })
 
-  it('the result shows at once — before the server has answered — and the next question is fetched behind it', async () => {
-    let recordAnswer: (value: null) => void = () => {}
-    apiMock.answer.mockReturnValue(new Promise<null>((resolve) => (recordAnswer = resolve)))
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
+  it('no question waits for the network: the quiz runs to its end while no answer has been recorded', async () => {
+    const recorded: (() => void)[] = []
+    apiMock.answer.mockImplementation(() => new Promise<null>((resolve) => recorded.push(() => resolve(null))))
     const { container } = await openQuiz()
 
-    const options = [...container.querySelectorAll<HTMLButtonElement>('.option')]
-    await click(options[0]) // силос — wrong; the request is still in flight
+    for (const prompt of ['abide', 'silo', 'abide', 'silo']) {
+      expect(container.querySelector('.quiz-prompt')?.textContent).toBe(prompt)
+      await press('1')
+      expect(container.querySelector('.quiz-result')).not.toBeNull()
+      await press('Enter')
+    }
 
-    expect(options[0].classList.contains('is-wrong')).toBe(true)
-    expect(options[1].classList.contains('is-correct')).toBe(true)
-    expect(container.querySelector('.quiz-result')?.textContent).toBe('abide — дотримуватися')
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(1)
+    // Only the grade waits, and it is asked for after the last answer has landed.
+    expect(apiMock.answer.mock.calls.map(([, questionId]) => questionId)).toEqual([100, 101, 102, 103])
+    expect(container.textContent).toContain('Saving your answers…')
+    expect(apiMock.finish).not.toHaveBeenCalled()
 
-    // "Next" is live while the answer is still being recorded.
-    const nextButton = buttons(container).find((b) => b.textContent?.includes('Next'))!
-    expect(nextButton.disabled).toBe(false)
-
-    await act(async () => recordAnswer(null))
+    await act(async () => recorded.forEach((resolve) => resolve()))
     await flush()
 
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(2)
-
-    await click(nextButton)
-    await flush()
-
-    expect(container.querySelector('.quiz-prompt')?.textContent).toBe('silo')
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(2)
+    expect(apiMock.finish).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.summary')).not.toBeNull()
   })
 
   it('a question answered in the other direction grades from its own prompt and labels', async () => {
-    apiMock.nextQuestion.mockResolvedValueOnce({
-      ...questionOne,
-      question: {
-        ...questionOne.question!,
+    const { container } = await openQuiz([
+      {
+        ...questionOne,
         direction: 'nativeToEn',
         prompt: 'дотримуватися',
         options: [
@@ -259,36 +234,42 @@ describe('TrainingScreen — quiz', () => {
           { wordPairId: 1, label: 'abide' },
         ],
       },
-    })
-    const { container } = await openQuiz()
+    ])
 
     await click([...container.querySelectorAll<HTMLButtonElement>('.option')][0])
 
     expect(container.querySelector('.quiz-result')?.textContent).toBe('abide — дотримуватися')
   })
 
-  it('a failed answer request shows the error; "Next" asks the server afresh and clears it', async () => {
-    apiMock.answer.mockRejectedValue(new Error('offline'))
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
-    const { container } = await openQuiz()
+  it('offline at the end: the answers are kept, and "Try again" sends them and finishes', async () => {
+    vi.useFakeTimers()
+    try {
+      apiMock.answer.mockRejectedValue(new Error('offline'))
+      const { container } = await render(screen({ started: { ...started, questions: [questionOne] } }))
+      await press('Enter')
+      await press('1')
+      expect(container.querySelector('.error')).toBeNull()
+      await press('Enter')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000)
+      })
 
-    await click([...container.querySelectorAll<HTMLButtonElement>('.option')][0])
-    await flush()
+      expect(container.querySelector('.error')?.textContent).toContain('Couldn’t save your answers')
+      expect(apiMock.finish).not.toHaveBeenCalled()
 
-    expect(container.querySelector('.quiz-result')?.textContent).toBe('abide — дотримуватися')
-    expect(container.querySelector('.error')?.textContent).toContain('offline')
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(1)
+      apiMock.answer.mockResolvedValue(null)
+      await click(buttons(container).find((b) => b.textContent === 'Try again')!)
 
-    await click(buttons(container).find((b) => b.textContent?.includes('Next'))!)
-    await flush()
-
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(2)
-    expect(container.querySelector('.quiz-prompt')?.textContent).toBe('silo')
-    expect(container.querySelector('.error')).toBeNull()
+      expect(apiMock.answer).toHaveBeenLastCalledWith(5, 100, 2)
+      expect(apiMock.finish).toHaveBeenCalledWith(5)
+      expect(container.querySelector('.error')).toBeNull()
+      expect(container.querySelector('.summary')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keys: 1 picks the first option, Enter is "Next"; digits are ignored after answering', async () => {
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
     const { container } = await openQuiz()
 
     await press('1')
@@ -306,7 +287,6 @@ describe('TrainingScreen — quiz', () => {
 
   it('204 on an answer (the question was already gone) — the local result stands, "Next" moves on', async () => {
     apiMock.answer.mockResolvedValue(null)
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
     const { container } = await openQuiz()
 
     await click([...container.querySelectorAll<HTMLButtonElement>('.option')][0])
@@ -321,7 +301,6 @@ describe('TrainingScreen — quiz', () => {
   })
 
   it('"Know" drops the word and shows a notice on the next question', async () => {
-    apiMock.nextQuestion.mockResolvedValueOnce(questionOne).mockResolvedValueOnce(questionTwo)
     const { container } = await openQuiz()
 
     await click(buttons(container).find((b) => b.textContent?.includes('I know this word'))!)
@@ -330,11 +309,25 @@ describe('TrainingScreen — quiz', () => {
     expect(apiMock.markKnown).toHaveBeenCalledWith(5, 100)
     expect(container.textContent).toContain('abide won’t come up again')
     expect(container.querySelector('.quiz-prompt')?.textContent).toBe('silo')
+    // Both questions about "abide" are gone.
+    expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 1 of 2')
+  })
+
+  it('"Know" after an answered question about the word takes that one back out of the count', async () => {
+    const { container } = await openQuiz()
+    for (let i = 0; i < 2; i++) {
+      await press('1')
+      await press('Enter')
+    }
+
+    await click(buttons(container).find((b) => b.textContent?.includes('I know this word'))!)
+
+    expect(container.querySelector('.quiz-prompt')?.textContent).toBe('silo')
+    expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 2 of 2')
   })
 
   it('an empty queue → finish → summary', async () => {
-    apiMock.nextQuestion.mockResolvedValue(exhausted)
-    const { container } = await openQuiz()
+    const { container } = await openQuiz([])
 
     expect(apiMock.finish).toHaveBeenCalledWith(5)
     expect(container.querySelector('.summary-score')?.textContent).toBe('3 of 4 · 75%')
@@ -344,8 +337,7 @@ describe('TrainingScreen — quiz', () => {
 
 describe('TrainingScreen — summary', () => {
   async function openSummary(overrides: Partial<Parameters<typeof TrainingScreen>[0]> = {}) {
-    apiMock.nextQuestion.mockResolvedValue(exhausted)
-    const result = await render(screen({ started: { ...started, mode: 'review' }, batchSize: null, ...overrides }))
+    const result = await render(screen({ started: { ...started, mode: 'review', questions: [] }, batchSize: null, ...overrides }))
     await press('Enter')
     await flush()
     return result
@@ -377,14 +369,13 @@ describe('TrainingScreen — summary', () => {
   })
 
   it('"Another batch" only for a new batch, with the route parameters', async () => {
-    apiMock.nextQuestion.mockResolvedValue(exhausted)
     apiMock.startNewBatch.mockResolvedValue({ ...started, trainingId: 7 })
 
     const { container: review } = await openSummary()
     expect(buttons(review).find((b) => b.textContent?.includes('Another batch'))).toBeUndefined()
 
     // A new batch opens on the cards — reaching the summary means going through "Start quiz".
-    const { container } = await render(screen())
+    const { container } = await render(screen({ started: { ...started, questions: [] } }))
     await click(buttons(container).find((b) => b.textContent?.includes('Start quiz'))!)
     await flush()
     await click(buttons(container).find((b) => b.textContent?.includes('Another batch'))!)
@@ -435,13 +426,12 @@ describe('TrainingScreen — matching rounds', () => {
   const startedThree: TrainingStarted = {
     ...started,
     words: [...started.words, { wordPairId: 3, word: 'gale', translation: 'буревій' }],
-    totalQuestions: 12,
+    questions: Array.from({ length: 12 }, (_, i) => ({ ...questionOne, id: 100 + i })),
   }
 
-  const at = (answered: number): NextQuestion => ({ ...questionOne, answered, total: 12 })
-
-  async function openQuiz() {
-    const result = await render(screen({ started: startedThree }))
+  async function openQuiz(length = 12) {
+    const questions = startedThree.questions.slice(0, length)
+    const result = await render(screen({ started: { ...startedThree, questions } }))
     await press('Enter')
     await flush()
     return result
@@ -471,7 +461,6 @@ describe('TrainingScreen — matching rounds', () => {
   }
 
   it('a session of three words opens its quiz on a matching round', async () => {
-    apiMock.nextQuestion.mockResolvedValue(at(0))
     const { container } = await openQuiz()
 
     expect(container.querySelector('.match-round')).not.toBeNull()
@@ -480,7 +469,6 @@ describe('TrainingScreen — matching rounds', () => {
   })
 
   it('finishing the round brings up question 1, its counter untouched', async () => {
-    apiMock.nextQuestion.mockResolvedValue(at(0))
     const { container } = await openQuiz()
 
     await matchAll(container)
@@ -490,11 +478,9 @@ describe('TrainingScreen — matching rounds', () => {
     expect(container.querySelector('.quiz-card')).not.toBeNull()
     expect(container.querySelector('.quiz-counts')?.textContent).toBe('Question 1 of 12')
     expect(apiMock.answer).not.toHaveBeenCalled()
-    expect(apiMock.nextQuestion).toHaveBeenCalledTimes(1)
   })
 
   it('the next round comes after five answers, not before', async () => {
-    for (let i = 0; i <= 5; i++) apiMock.nextQuestion.mockResolvedValueOnce(at(i))
     const { container } = await openQuiz()
     await matchAll(container)
 
@@ -518,7 +504,6 @@ describe('TrainingScreen — matching rounds', () => {
   })
 
   it('digit keys and Enter do nothing during a round', async () => {
-    apiMock.nextQuestion.mockResolvedValue(at(0))
     const { container } = await openQuiz()
 
     await press('1')
@@ -529,9 +514,7 @@ describe('TrainingScreen — matching rounds', () => {
   })
 
   it('no round comes before the summary', async () => {
-    for (let i = 0; i <= 4; i++) apiMock.nextQuestion.mockResolvedValueOnce(at(i))
-    apiMock.nextQuestion.mockResolvedValueOnce({ question: null, answered: 12, total: 12 })
-    const { container } = await openQuiz()
+    const { container } = await openQuiz(5)
     await matchAll(container)
 
     for (let answered = 1; answered <= 4; answered++) {
@@ -544,11 +527,8 @@ describe('TrainingScreen — matching rounds', () => {
   })
 
   it('"Review mistakes" starts the new session with a round again', async () => {
-    for (let i = 0; i <= 4; i++) apiMock.nextQuestion.mockResolvedValueOnce(at(i))
-    apiMock.nextQuestion.mockResolvedValueOnce({ question: null, answered: 12, total: 12 })
-    apiMock.nextQuestion.mockResolvedValue(at(0))
     apiMock.retry.mockResolvedValue(startedThree)
-    const { container } = await openQuiz()
+    const { container } = await openQuiz(5)
     await matchAll(container)
     for (let answered = 1; answered <= 5; answered++) {
       await answerAndNext(container)

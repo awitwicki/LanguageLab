@@ -50,8 +50,7 @@ public static class StreakEndpoints
         });
 
         group.MapPost("/session", async (
-            TrainingSessionService sessions, ApplicationDbContext db,
-            ICurrentUserContext currentUser, ICurrentLanguage currentLanguage) =>
+            TrainingSessionService sessions, ICurrentUserContext currentUser, ICurrentLanguage currentLanguage) =>
         {
             var language = currentLanguage.Get();
             var training = language == null
@@ -60,7 +59,7 @@ public static class StreakEndpoints
 
             return training == null
                 ? Results.NoContent()
-                : Results.Created($"/api/training/{training.Id}", await TrainingEndpoints.StartedAsync(sessions, db, training));
+                : Results.Created($"/api/training/{training.Id}", await TrainingEndpoints.StartedAsync(sessions, training));
         });
     }
 }

@@ -61,7 +61,7 @@ const detail: DictionaryDetail = {
   translation: null,
 }
 
-const reviewStarted: TrainingStarted = { trainingId: 9, mode: 'review', words: [], totalQuestions: 12 }
+const reviewStarted: TrainingStarted = { trainingId: 9, mode: 'review', words: [], questions: [] }
 
 function screen(overrides: Partial<Parameters<typeof DictionaryScreen>[0]> = {}) {
   return (

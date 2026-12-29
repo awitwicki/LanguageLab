@@ -35,7 +35,7 @@ const withWords: PersonalDictionary = {
   learning: { notStarted: 1, boxes: [0, 1, 0, 0, 0], learned: 0, total: 2 },
   words: [run, apple],
 }
-const reviewStarted: TrainingStarted = { trainingId: 9, mode: 'review', words: [], totalQuestions: 4 }
+const reviewStarted: TrainingStarted = { trainingId: 9, mode: 'review', words: [], questions: [] }
 
 function setValue(input: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!

@@ -362,7 +362,8 @@ export interface TrainingStarted {
   trainingId: number
   mode: TrainingMode
   words: BatchWord[]
-  totalQuestions: number
+  /** The whole exercise in the order it is asked, so no question waits for the network. */
+  questions: QuestionDto[]
 }
 
 export interface BatchCandidate {
@@ -390,12 +391,6 @@ export interface QuestionDto {
   direction: QuestionDirection
   prompt: string
   options: QuestionOption[]
-}
-
-export interface NextQuestion {
-  question: QuestionDto | null
-  answered: number
-  total: number
 }
 
 export interface AnswerResult {
@@ -992,9 +987,6 @@ export const api = {
 
   retry: (trainingId: number) =>
     request<TrainingStarted>(`/api/training/${trainingId}/retry`, { method: 'POST' }),
-
-  nextQuestion: (trainingId: number) =>
-    request<NextQuestion>(`/api/training/${trainingId}/next`) as Promise<NextQuestion>,
 
   answer: (trainingId: number, questionId: number, pickedWordPairId: number) =>
     request<AnswerResult>(`/api/training/${trainingId}/answer`, {

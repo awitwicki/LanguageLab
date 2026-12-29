@@ -190,8 +190,10 @@ SPA's copy (`src/lexicon/lexicon.ts`).
 ### Training
 
 `/api/training` is a Leitner quiz on top of `TrainingSessionService`. The question queue lives in
-the DB; the SPA grades each answer in the browser from the question's own `wordPairId` and posts it
-in the background, prefetching the next question behind it (`TrainingScreen.tsx`).
+the DB, and starting a session returns all of it (`TrainingStarted.questions`), so the SPA needs no
+request between questions. It grades each answer in the browser from the question's own `wordPairId`
+and posts it in the background with retries (`web/src/training/sendQueue.ts`); only `finish` waits
+for every answer to have landed. `GET /{id}/next` stays for tabs running an older build.
 
 - `GET /api/training/preview` — the scope's progress scale plus batch candidates by frequency;
   `new-batch` accepts explicit `wordPairIds`.

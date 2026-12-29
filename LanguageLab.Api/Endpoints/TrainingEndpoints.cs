@@ -16,7 +16,9 @@ public sealed record ReviewRequest(long DictionaryId, IReadOnlyList<long>? Chapt
 
 public sealed record BatchWord(long WordPairId, string Word, string Translation);
 
-public sealed record TrainingStarted(long TrainingId, TrainingMode Mode, IReadOnlyList<BatchWord> Words, int TotalQuestions);
+/// <summary>The whole exercise: <c>Questions</c> is the queue in order, so the client needs no request between questions.</summary>
+public sealed record TrainingStarted(
+    long TrainingId, TrainingMode Mode, IReadOnlyList<BatchWord> Words, IReadOnlyList<QuestionDto> Questions);
 
 public sealed record QuestionOption(long WordPairId, string Label);
 
@@ -35,8 +37,8 @@ public sealed record KnownResult(string Word);
 
 /// <summary>
 /// A thin layer over TrainingSessionService: session ownership checks, DTO mapping and
-/// response codes — no learning logic. The question queue lives in the DB, so the client
-/// can reload mid-quiz without losing the session state.
+/// response codes — no learning logic. The question queue lives in the DB, and the client gets
+/// a copy of it when the session starts.
 /// </summary>
 public static class TrainingEndpoints
 {
@@ -83,7 +85,6 @@ public static class TrainingEndpoints
         group.MapPost("/new-batch", async (
             NewBatchRequest request,
             TrainingSessionService sessions,
-            ApplicationDbContext db,
             DictionaryAccessService access,
             ICurrentUserContext currentUser,
             ICurrentLanguage language) =>
@@ -101,13 +102,12 @@ public static class TrainingEndpoints
 
             return training == null
                 ? Results.NoContent()
-                : Results.Created($"/api/training/{training.Id}", await StartedAsync(sessions, db, training));
+                : Results.Created($"/api/training/{training.Id}", await StartedAsync(sessions, training));
         });
 
         group.MapPost("/review", async (
             ReviewRequest? request,
             TrainingSessionService sessions,
-            ApplicationDbContext db,
             DictionaryAccessService access,
             ICurrentUserContext currentUser,
             ICurrentLanguage language) =>
@@ -124,11 +124,11 @@ public static class TrainingEndpoints
 
             return training == null
                 ? Results.NoContent()
-                : Results.Created($"/api/training/{training.Id}", await StartedAsync(sessions, db, training));
+                : Results.Created($"/api/training/{training.Id}", await StartedAsync(sessions, training));
         });
 
         group.MapPost("/{id:long}/retry", async (
-            long id, TrainingSessionService sessions, ApplicationDbContext db, ICurrentUser currentUser) =>
+            long id, TrainingSessionService sessions, ICurrentUser currentUser) =>
         {
             var userId = await currentUser.GetIdAsync();
 
@@ -141,9 +141,11 @@ public static class TrainingEndpoints
 
             return training == null
                 ? Results.NoContent()
-                : Results.Created($"/api/training/{training.Id}", await StartedAsync(sessions, db, training));
+                : Results.Created($"/api/training/{training.Id}", await StartedAsync(sessions, training));
         });
 
+        // The SPA walks the queue it got at the start and does not call this; it serves a tab still
+        // running an older build, and any client that keeps no state of its own.
         group.MapGet("/{id:long}/next", async (
             long id, TrainingSessionService sessions, ICurrentUser currentUser) =>
         {
@@ -156,7 +158,8 @@ public static class TrainingEndpoints
 
             var view = await sessions.GetNextQuestionViewAsync(id);
 
-            return Results.Ok(new NextQuestion(ToDto(view.Question, view.Target, view.Options), view.Answered, view.Total));
+            return Results.Ok(new NextQuestion(
+                view.Question == null ? null : ToDto(view.Question, view.Target!, view.Options), view.Answered, view.Total));
         });
 
         group.MapPost("/{id:long}/answer", async (
@@ -217,17 +220,16 @@ public static class TrainingEndpoints
         });
     }
 
-    internal static async Task<TrainingStarted> StartedAsync(
-        TrainingSessionService sessions, ApplicationDbContext db, Training training)
+    internal static async Task<TrainingStarted> StartedAsync(TrainingSessionService sessions, Training training)
     {
         var words = await sessions.GetBatchWordsAsync(training.Id);
-        var totalQuestions = await db.TrainingQuestions.CountAsync(q => q.TrainingId == training.Id);
+        var queue = await sessions.GetQueueAsync(training.Id);
 
         return new TrainingStarted(
             training.Id,
             training.Mode,
             words.Select(w => new BatchWord(w.Id, w.Word, w.Translation)).ToList(),
-            totalQuestions);
+            queue.Select(q => ToDto(q.Question, q.Target, q.Options)).ToList());
     }
 
     /// <summary>
@@ -244,17 +246,11 @@ public static class TrainingEndpoints
         return owner is { } other && other != trainingId;
     }
 
-    private static QuestionDto? ToDto(
-        TrainingQuestion? question, TranslatedWord? target, IReadOnlyList<TranslatedWord> options)
+    private static QuestionDto ToDto(TrainingQuestion question, TranslatedWord target, IReadOnlyList<TranslatedWord> options)
     {
-        if (question == null)
-        {
-            return null;
-        }
-
         // The direction only decides which side of the pair goes in the question and which on the buttons.
         var enToNative = question.Direction == QuestionDirection.EnToNative;
-        var prompt = enToNative ? target!.Word : target!.Translation;
+        var prompt = enToNative ? target.Word : target.Translation;
 
         var labels = options
             .Select(o => new QuestionOption(o.Id, enToNative ? o.Translation : o.Word))

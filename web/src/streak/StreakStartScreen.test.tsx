@@ -21,7 +21,7 @@ const streak = (overrides: Partial<Streak> = {}): Streak => ({
   ...overrides,
 })
 
-const started = { trainingId: 7, mode: 'streak', words: [], totalQuestions: 10 } as TrainingStarted
+const started = { trainingId: 7, mode: 'streak', words: [], questions: [] } as TrainingStarted
 
 function props() {
   return { onStart: vi.fn(), onBack: vi.fn() }

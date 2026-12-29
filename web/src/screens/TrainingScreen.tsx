@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type BatchWord, type NextQuestion, type TrainingStarted, type TrainingSummary } from '../api/client'
+import { api, type BatchWord, type QuestionDto, type TrainingStarted, type TrainingSummary } from '../api/client'
 import { ProgressBar } from '../components/ProgressBar'
 import { formatDue, percentOf } from '../lib/format'
 import { MatchRound } from '../training/MatchRound'
 import { SoundToggle } from '../training/SoundToggle'
 import { playAnswerSound } from '../training/answerSound'
 import { isMatchDue, pickMatchWords } from '../training/matchPlan'
+import { createSendQueue } from '../training/sendQueue'
 import './TrainingScreen.css'
 
 type Phase = 'cards' | 'quiz' | 'summary'
@@ -37,7 +38,11 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
   // Every mode opens on the word list: a review's words may be long forgotten, and
   // Enter skips the list at once for anyone who wants pure recall.
   const [phase, setPhase] = useState<Phase>('cards')
-  const [next, setNext] = useState<NextQuestion | null>(null)
+  // The whole exercise came with the session, and the quiz walks it here: no question waits for
+  // the network. `index` is also how many are answered; past the end the session is finishing.
+  const [questions, setQuestions] = useState(started.questions)
+  const [index, setIndex] = useState(0)
+  const [sends] = useState(createSendQueue)
   const [pickedId, setPickedId] = useState<number | null>(null)
   const [answer, setAnswer] = useState<Verdict | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -45,81 +50,76 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const nextButtonRef = useRef<HTMLButtonElement>(null)
-  // The question after the one on screen, fetched as soon as the answer is recorded; null
-  // once that fetch failed, so "Next" knows to ask the server itself.
-  const pendingNext = useRef<Promise<NextQuestion | null> | null>(null)
   // The warm-up: a matching round before the first question and after every fifth answer. It is
   // drawn here from the session's own words and never reaches the server (see matchPlan.ts).
   const [match, setMatch] = useState<{ words: BatchWord[]; at: number } | null>(null)
   const lastRoundAt = useRef<number | null>(null)
   const asked = useRef(new Set<number>())
 
-  const question = next?.question ?? null
+  const question = questions.at(index) ?? null
 
-  // Puts a fetched question on screen, or ends the session once the queue is empty.
-  const show = useCallback(
-    async (n: NextQuestion) => {
-      if (n.question === null) {
-        // Do not keep the note ("Know" / "won't show up again") from the previous question —
-        // it referred to the quiz card, not the summary screen.
-        setNotice(null)
-        setSummary(await api.finish(session.trainingId))
-        setPhase('summary')
-        return
-      }
-
-      if (isMatchDue(n.answered, lastRoundAt.current)) {
-        lastRoundAt.current = n.answered
-        const picked = pickMatchWords(session.words, asked.current)
-        setMatch(picked.length > 0 ? { words: picked, at: n.answered } : null)
-      }
-
-      asked.current.add(n.question.wordPairId)
-      setNext(n)
-      setPickedId(null)
-      setAnswer(null)
-      setError(null)
-    },
-    [session.trainingId, session.words],
-  )
-
-  const loadNext = useCallback(async () => {
+  // The one place the quiz waits for the network: the grade needs every answer on the server.
+  const finish = useCallback(async () => {
     setBusy(true)
+    setError(null)
 
     try {
-      await show(await api.nextQuestion(session.trainingId))
-    } catch (e) {
-      setError(String(e))
+      await sends.flush()
+      setSummary(await api.finish(session.trainingId))
+      setPhase('summary')
+    } catch {
+      setError('Couldn’t save your answers. Check your connection and try again.')
     } finally {
       setBusy(false)
     }
-  }, [session.trainingId, show])
+  }, [sends, session.trainingId])
+
+  // Puts a question on screen, or ends the session once the queue is through.
+  const show = useCallback(
+    (queue: QuestionDto[], at: number) => {
+      setQuestions(queue)
+      setIndex(at)
+      setPickedId(null)
+      setAnswer(null)
+
+      if (at >= queue.length) {
+        // Do not keep the note ("won't come up again") from the previous question — it
+        // referred to the quiz card, not the summary screen.
+        setNotice(null)
+        void finish()
+        return
+      }
+
+      if (isMatchDue(at, lastRoundAt.current)) {
+        lastRoundAt.current = at
+        const picked = pickMatchWords(session.words, asked.current)
+        setMatch(picked.length > 0 ? { words: picked, at } : null)
+      }
+
+      asked.current.add(queue[at].wordPairId)
+    },
+    [finish, session.words],
+  )
 
   const restart = (nextSession: TrainingStarted) => {
     setSession(nextSession)
     setPhase('cards')
-    setNext(null)
+    setQuestions(nextSession.questions)
+    setIndex(0)
     setPickedId(null)
     setAnswer(null)
     setNotice(null)
     setSummary(null)
     setError(null)
-    pendingNext.current = null
     setMatch(null)
     lastRoundAt.current = null
     asked.current = new Set()
   }
 
-  // Only switches the phase: the effect below fetches the first question — so "Start quiz"
-  // and starting a review take one path and do not double the request.
-  const startQuiz = useCallback(() => setPhase('quiz'), [])
-
-  // The same effect loads the first question after "Start quiz" and after a session restart.
-  useEffect(() => {
-    if (phase === 'quiz' && next === null && summary === null) {
-      void Promise.resolve().then(() => loadNext())
-    }
-  }, [phase, next, summary, loadNext])
+  const startQuiz = useCallback(() => {
+    setPhase('quiz')
+    show(questions, 0)
+  }, [questions, show])
 
   // The options become disabled right after the answer, so focus falls off the chosen button
   // onto <body>; move it to "Next" — that is where the next keyboard action goes.
@@ -131,7 +131,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
 
   const pick = useCallback(
     (wordPairId: number) => {
-      if (!question || answer || busy) {
+      if (!question || answer) {
         return
       }
 
@@ -149,57 +149,35 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         translation: enToNative ? correctLabel : question.prompt,
       })
 
-      // The server still records the answer — it grades the session at the end — and the
-      // following question is fetched right behind it, so "Next" finds it ready. A failure is
-      // shown at once, and "Next" then asks the server afresh instead of trusting a prefetch
-      // that never came. A 204 (the question was already gone) changes nothing here.
-      pendingNext.current = api
-        .answer(session.trainingId, question.id, wordPairId)
-        .then(() => api.nextQuestion(session.trainingId))
-        .catch((e) => {
-          setError(String(e))
-          return null
-        })
+      // The server still records the answer — it grades the session at the end — but nothing on
+      // screen waits for that. A 204 (the question was already gone) is as good as a success.
+      sends.add(() => api.answer(session.trainingId, question.id, wordPairId))
     },
-    [question, answer, busy, session.trainingId],
+    [question, answer, sends, session.trainingId],
   )
 
-  const goNext = useCallback(async () => {
-    if (!answer || busy) {
+  const goNext = useCallback(() => {
+    if (!answer) {
       return
     }
 
     setNotice(null)
-    setBusy(true)
+    show(questions, index + 1)
+  }, [answer, questions, index, show])
 
-    try {
-      // Usually resolved long ago — the learner has been reading the result.
-      const prefetched = await pendingNext.current
-      pendingNext.current = null
-      await show(prefetched ?? (await api.nextQuestion(session.trainingId)))
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [answer, busy, session.trainingId, show])
-
-  const markKnown = async () => {
-    if (!question || busy) {
+  const markKnown = () => {
+    if (!question || answer) {
       return
     }
 
-    setBusy(true)
+    const { id, wordPairId, prompt, direction, options } = question
+    const word = direction === 'enToNative' ? prompt : options.find((o) => o.wordPairId === wordPairId)?.label
+    sends.add(() => api.markKnown(session.trainingId, id))
+    setNotice(`${word} won’t come up again`)
 
-    try {
-      const known = await api.markKnown(session.trainingId, question.id)
-      setNotice(known ? `${known.word} won’t come up again` : null)
-      await loadNext()
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setBusy(false)
-    }
+    // The server drops every question about the word, the answered ones included; so does this.
+    const isKept = (q: QuestionDto) => q.wordPairId !== wordPairId
+    show(questions.filter(isKept), questions.slice(0, index).filter(isKept).length)
   }
 
   const retry = async () => {
@@ -257,9 +235,9 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
       } else if (phase === 'quiz' && match !== null) {
         // The question behind a round is not answerable yet.
         handled = false
-      } else if (phase === 'quiz' && event.key === 'Enter' && answer && !busy) {
-        void goNext()
-      } else if (phase === 'quiz' && !answer && !busy && event.key >= '1' && event.key <= '6') {
+      } else if (phase === 'quiz' && event.key === 'Enter' && answer) {
+        goNext()
+      } else if (phase === 'quiz' && !answer && event.key >= '1' && event.key <= '6') {
         const option = question?.options[Number(event.key) - 1]
         if (option) pick(option.wordPairId)
         else handled = false
@@ -274,7 +252,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, question, answer, busy, match, startQuiz, goNext, pick])
+  }, [phase, question, answer, match, startQuiz, goNext, pick])
 
   return (
     <>
@@ -282,7 +260,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         <button type="button" className="btn btn-quiet" onClick={onBack}>
           ‹ {backLabel}
         </button>
-        {phase === 'quiz' && <SoundToggle />}
+        {phase === 'quiz' && question && <SoundToggle />}
       </div>
 
       {error && <p className="error">{error}</p>}
@@ -312,11 +290,11 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         </section>
       )}
 
-      {phase === 'quiz' && next && question && match && (
+      {phase === 'quiz' && question && match && (
         <MatchRound key={match.at} words={match.words} onDone={() => setMatch(null)} />
       )}
 
-      {phase === 'quiz' && next && question && !match && (
+      {phase === 'quiz' && question && !match && (
         <>
           {notice && <p className="footnote quiz-notice">{notice}</p>}
 
@@ -325,10 +303,10 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
                 options off a phone's screen. */}
             <div className="quiz-progress">
               <p className="quiz-counts num" aria-live="polite">
-                Question {next.answered + 1} of {next.total}
+                Question {index + 1} of {questions.length}
               </p>
-              <p className="quiz-percent num">{percentOf(next.answered, next.total)}%</p>
-              <ProgressBar sorted={next.answered} total={next.total} showLabel={false} />
+              <p className="quiz-percent num">{percentOf(index, questions.length)}%</p>
+              <ProgressBar sorted={index} total={questions.length} showLabel={false} />
             </div>
 
             <p key={question.id} className="quiz-prompt">
@@ -336,7 +314,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
             </p>
 
             <div className="options">
-              {question.options.map((option, index) => {
+              {question.options.map((option, optionIndex) => {
                 const isCorrect = answer !== null && option.wordPairId === question.wordPairId
                 const isWrong = answer !== null && option.wordPairId === pickedId && !answer.isCorrect
                 const state = isCorrect ? ' is-correct' : isWrong ? ' is-wrong' : ''
@@ -346,10 +324,10 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
                     key={option.wordPairId}
                     type="button"
                     className={`btn btn-secondary option${state}`}
-                    disabled={answer !== null || busy}
+                    disabled={answer !== null}
                     onClick={() => pick(option.wordPairId)}
                   >
-                    <kbd>{index + 1}</kbd>
+                    <kbd>{optionIndex + 1}</kbd>
                     <span className="option-label">{option.label}</span>
                   </button>
                 )
@@ -366,8 +344,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
                     ref={nextButtonRef}
                     type="button"
                     className="btn btn-primary btn-lg"
-                    disabled={busy}
-                    onClick={() => void goNext()}
+                    onClick={goNext}
                   >
                     Next <kbd>Enter</kbd>
                   </button>
@@ -375,7 +352,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
               </>
             ) : (
               <div className="quiz-actions">
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={markKnown}>
+                <button type="button" className="btn btn-quiet" onClick={markKnown}>
                   I know this word
                 </button>
               </div>
@@ -384,7 +361,15 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
         </>
       )}
 
-      {phase === 'quiz' && !question && !error && <p className="footnote">Loading…</p>}
+      {phase === 'quiz' &&
+        !question &&
+        (busy ? (
+          <p className="footnote">Saving your answers…</p>
+        ) : (
+          <button type="button" className="btn btn-primary btn-lg" onClick={() => void finish()}>
+            Try again
+          </button>
+        ))}
 
       {phase === 'summary' && summary && (
         <section className="summary">
