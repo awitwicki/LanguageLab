@@ -39,8 +39,8 @@ const started: TrainingStarted = {
   trainingId: 5,
   mode: 'newBatch',
   words: [
-    { wordPairId: 1, word: 'abide', translation: 'дотримуватися' },
-    { wordPairId: 2, word: 'silo', translation: 'силос' },
+    { wordPairId: 1, word: 'abide', translation: 'дотримуватися', isNew: true },
+    { wordPairId: 2, word: 'silo', translation: 'силос', isNew: true },
   ],
   questions: [questionOne, questionTwo, { ...questionOne, id: 102 }, { ...questionTwo, id: 103 }],
 }
@@ -425,7 +425,7 @@ describe('TrainingScreen — summary', () => {
 describe('TrainingScreen — matching rounds', () => {
   const startedThree: TrainingStarted = {
     ...started,
-    words: [...started.words, { wordPairId: 3, word: 'gale', translation: 'буревій' }],
+    words: [...started.words, { wordPairId: 3, word: 'gale', translation: 'буревій', isNew: true }],
     questions: Array.from({ length: 12 }, (_, i) => ({ ...questionOne, id: 100 + i })),
   }
 
@@ -526,8 +526,21 @@ describe('TrainingScreen — matching rounds', () => {
     expect(container.querySelector('.match-round')).toBeNull()
   })
 
-  it('"Review mistakes" starts the new session with a round again', async () => {
-    apiMock.retry.mockResolvedValue(startedThree)
+  it('words already in progress are asked but never shown in a round', async () => {
+    const old = { wordPairId: 4, word: 'ledge', translation: 'виступ', isNew: false }
+    const { container } = await render(
+      screen({ started: { ...startedThree, mode: 'streak', words: [old, ...startedThree.words] } }),
+    )
+    await press('Enter')
+    await flush()
+
+    expect(container.querySelectorAll('.match-tile')).toHaveLength(6)
+    expect(tile(container, 'ledge')).toBeUndefined()
+    expect(tile(container, 'виступ')).toBeUndefined()
+  })
+
+  it('"Review mistakes" has no round: its words are in progress by then', async () => {
+    apiMock.retry.mockResolvedValue({ ...startedThree, words: startedThree.words.map((w) => ({ ...w, isNew: false })) })
     const { container } = await openQuiz(5)
     await matchAll(container)
     for (let answered = 1; answered <= 5; answered++) {
@@ -539,6 +552,7 @@ describe('TrainingScreen — matching rounds', () => {
     await press('Enter')
     await flush()
 
-    expect(container.querySelector('.match-round')).not.toBeNull()
+    expect(container.querySelector('.quiz-card')).not.toBeNull()
+    expect(container.querySelector('.match-round')).toBeNull()
   })
 })

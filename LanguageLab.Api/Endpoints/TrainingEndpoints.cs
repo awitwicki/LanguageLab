@@ -14,7 +14,8 @@ public sealed record BatchPreview(LearningProgress Learning, int LearnableCount,
 /// <summary>Optional: without a body the review spans every book; with one it is that book's, or those chapters'.</summary>
 public sealed record ReviewRequest(long DictionaryId, IReadOnlyList<long>? ChapterIds);
 
-public sealed record BatchWord(long WordPairId, string Word, string Translation);
+/// <summary><c>IsNew</c>: the learner had no progress on the word when the session started.</summary>
+public sealed record BatchWord(long WordPairId, string Word, string Translation, bool IsNew);
 
 /// <summary>The whole exercise: <c>Questions</c> is the queue in order, so the client needs no request between questions.</summary>
 public sealed record TrainingStarted(
@@ -223,12 +224,13 @@ public static class TrainingEndpoints
     internal static async Task<TrainingStarted> StartedAsync(TrainingSessionService sessions, Training training)
     {
         var words = await sessions.GetBatchWordsAsync(training.Id);
+        var newIds = await sessions.GetNewWordIdsAsync(training.Id);
         var queue = await sessions.GetQueueAsync(training.Id);
 
         return new TrainingStarted(
             training.Id,
             training.Mode,
-            words.Select(w => new BatchWord(w.Id, w.Word, w.Translation)).ToList(),
+            words.Select(w => new BatchWord(w.Id, w.Word, w.Translation, newIds.Contains(w.Id))).ToList(),
             queue.Select(q => ToDto(q.Question, q.Target, q.Options)).ToList());
     }
 

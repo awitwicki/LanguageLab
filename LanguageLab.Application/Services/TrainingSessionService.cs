@@ -232,6 +232,17 @@ public class TrainingSessionService
             .ToListAsync();
     }
 
+    /// <summary>
+    /// The session's words the learner has no progress on yet. Meaningful right after the start:
+    /// finishing the session puts its words in progress.
+    /// </summary>
+    public async Task<IReadOnlySet<long>> GetNewWordIdsAsync(long trainingId) =>
+        await _dbContext.TrainingQuestions
+            .Where(q => q.TrainingId == trainingId
+                && !_dbContext.WordProgresses.Any(p => p.UserId == q.UserId && p.WordPairId == q.WordPairId))
+            .Select(q => q.WordPairId)
+            .ToHashSetAsync();
+
     /// <summary>The language the session was built in — not the learner's current one.</summary>
     private Task<string> LanguageOfAsync(long trainingId) =>
         _dbContext.Trainings.Where(t => t.Id == trainingId).Select(t => t.Language).FirstAsync();

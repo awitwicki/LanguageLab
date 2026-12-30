@@ -342,6 +342,8 @@ export interface BatchWord {
   wordPairId: number
   word: string
   translation: string
+  /** The learner had no progress on the word when the session started. */
+  isNew: boolean
 }
 
 /** 'none' — before the subscription began; 'open' — can still be completed. */

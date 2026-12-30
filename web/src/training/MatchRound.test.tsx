@@ -5,10 +5,10 @@ import { MatchRound } from './MatchRound'
 import css from './MatchRound.css?raw'
 
 const words: BatchWord[] = [
-  { wordPairId: 1, word: 'now', translation: 'зараз' },
-  { wordPairId: 2, word: 'house', translation: 'будинок' },
+  { wordPairId: 1, word: 'now', translation: 'зараз', isNew: true },
+  { wordPairId: 2, word: 'house', translation: 'будинок', isNew: true },
   // The same translation as "house": either right-hand tile is a right pair for either word.
-  { wordPairId: 3, word: 'home', translation: 'будинок' },
+  { wordPairId: 3, word: 'home', translation: 'будинок', isNew: true },
 ]
 
 function tiles(container: HTMLElement, text: string) {

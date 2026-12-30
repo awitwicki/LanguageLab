@@ -940,6 +940,45 @@ public class TrainingSessionServiceTests
     }
 
     [Fact]
+    public async Task GetNewWordIds_LeavesOutWordsAlreadyInProgress()
+    {
+        await using var db = await ArrangeAsync();
+        db.Users.Add(new TelegramUser { Id = 2, TelegramUserId = 2222222222 });
+
+        for (long id = 1; id <= 5; id++)
+        {
+            db.WordProgresses.Add(new WordProgress { UserId = UserId, WordPairId = id, Box = 2, DueAt = Now.AddDays(id) });
+        }
+
+        // Somebody else's progress does not make a word old for this learner.
+        db.WordProgresses.Add(new WordProgress { UserId = 2, WordPairId = 12, Box = 2, DueAt = Now });
+        await db.SaveChangesAsync();
+        var service = Service(db);
+        var training = (await service.StartStreakAsync(UserId, TestWords.Uk, Now))!;
+        var words = await service.GetBatchWordsAsync(training.Id);
+
+        var fresh = await service.GetNewWordIdsAsync(training.Id);
+
+        Assert.Equal(5, fresh.Count);
+        Assert.Equal(words.Select(w => w.Id).Where(id => id > 5).Order(), fresh.Order());
+    }
+
+    [Fact]
+    public async Task GetNewWordIds_IsEmptyForARetry()
+    {
+        await using var db = await ArrangeAsync();
+        var service = Service(db);
+        var training = (await service.StartStreakAsync(UserId, TestWords.Uk, Now))!;
+        var failed = (await service.GetNextQuestionAsync(training.Id))!.WordPairId;
+        await AnswerEverythingAsync(service, training.Id, failed);
+        await service.FinishAsync(training.Id, Now);
+
+        var retry = (await service.StartRetryAsync(UserId, training.Id, Now))!;
+
+        Assert.Empty(await service.GetNewWordIdsAsync(retry.Id));
+    }
+
+    [Fact]
     public async Task Find_ReturnsSessionOnlyForItsOwner()
     {
         await using var db = await ArrangeAsync();

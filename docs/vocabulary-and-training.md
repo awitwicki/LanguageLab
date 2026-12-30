@@ -212,11 +212,13 @@ missing.
 A batch is the scope's most frequent learnable words, by chapter or book frequency, and is
 deterministic. The web app shows a preview and passes `wordPairIds` explicitly.
 
-**Matching rounds.** A word exercise of three or more words (a new batch, a review, the streak's
-exercise, a retry) opens its quiz with a warm-up and repeats it after every fifth answered
-question: up to five word/translation pairs to match, words the session has not asked about yet
-first (`web/src/training/matchPlan.ts`, `MatchRound.tsx`). The SPA draws it from
-`TrainingStarted.words`; it never reaches the server and changes no grading, counter, summary or
+**Matching rounds.** A word exercise with three or more new words (a new batch, the streak's
+exercise) opens its quiz with a warm-up and repeats it after every fifth answered question: up to
+five word/translation pairs to match, words the session has not asked about yet first
+(`web/src/training/matchPlan.ts`, `MatchRound.tsx`). Only new words take part — `BatchWord.isNew`,
+no `WordProgress` row when the session started: a round shows the translation, which would hint at
+a word in progress right before the question that decides its box. So a review and a retry of a
+finished session have no rounds. The SPA draws a round from `TrainingStarted.words`; it never reaches the server and changes no grading, counter, summary or
 streak. A page reload restarts the count to the next round.
 
 **Answer sounds.** Every answer and every tried pair in a word exercise plays a short quiet tone,

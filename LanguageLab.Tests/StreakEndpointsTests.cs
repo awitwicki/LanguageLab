@@ -178,6 +178,7 @@ public class StreakEndpointsTests
         Assert.Equal("streak", started.GetProperty("mode").GetString());
         // All six seeded words are new, and nothing is in progress to share the batch with.
         Assert.Equal(6, started.GetProperty("words").GetArrayLength());
+        Assert.All(started.GetProperty("words").EnumerateArray(), w => Assert.True(w.GetProperty("isNew").GetBoolean()));
         // The whole exercise travels with the start: every word twice, each question complete.
         var questions = started.GetProperty("questions").EnumerateArray().ToList();
         Assert.Equal(12, questions.Count);

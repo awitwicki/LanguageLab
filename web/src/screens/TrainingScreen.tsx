@@ -51,7 +51,7 @@ export function TrainingScreen({ dictionaryId, dictionaryName, scopeTitle, chapt
   const [busy, setBusy] = useState(false)
   const nextButtonRef = useRef<HTMLButtonElement>(null)
   // The warm-up: a matching round before the first question and after every fifth answer. It is
-  // drawn here from the session's own words and never reaches the server (see matchPlan.ts).
+  // drawn here from the session's new words and never reaches the server (see matchPlan.ts).
   const [match, setMatch] = useState<{ words: BatchWord[]; at: number } | null>(null)
   const lastRoundAt = useRef<number | null>(null)
   const asked = useRef(new Set<number>())

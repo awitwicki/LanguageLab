@@ -13,7 +13,7 @@ interface Props {
 type Column = 'left' | 'right'
 
 /**
- * A warm-up between questions: the session's words on the left, their translations on the right,
+ * A warm-up between questions: the session's new words on the left, their translations on the right,
  * matched by tapping one of each. It records nothing — no grading, no request — so a wrong pair
  * only flashes. A tile is keyed by the word it belongs to; a pair is right when the translations
  * are equal, so two words sharing a translation accept either tile.

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { BatchWord } from '../api/client'
 import { isMatchDue, pickMatchWords, shuffled } from './matchPlan'
 
-const w = (id: number): BatchWord => ({ wordPairId: id, word: `w${id}`, translation: `t${id}` })
+const w = (id: number): BatchWord => ({ wordPairId: id, word: `w${id}`, translation: `t${id}`, isNew: true })
+const old = (id: number): BatchWord => ({ ...w(id), isNew: false })
 const ids = (words: BatchWord[]) => words.map((x) => x.wordPairId).sort((a, b) => a - b)
 
 describe('isMatchDue', () => {
@@ -32,6 +33,17 @@ describe('pickMatchWords', () => {
 
     expect(picked).toHaveLength(5)
     expect(ids(picked).filter((id) => id >= 5)).toEqual([5, 6, 7, 8])
+  })
+
+  it('never picks a word already in progress, asked or not', () => {
+    const words = [w(1), w(2), w(3), old(4), old(5), old(6)]
+
+    expect(ids(pickMatchWords(words, new Set()))).toEqual([1, 2, 3])
+    expect(ids(pickMatchWords(words, new Set([1, 2, 3, 4])))).toEqual([1, 2, 3])
+  })
+
+  it('picks nothing when fewer than three words are new', () => {
+    expect(pickMatchWords([w(1), w(2), old(3), old(4), old(5)], new Set())).toEqual([])
   })
 })
 
